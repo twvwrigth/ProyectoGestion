@@ -7,13 +7,6 @@
 <div class="container mt-4">
     <h2 class="border-bottom pb-2 mb-4">Lista de Espera del Optometrista</h2>
 
-    @if (TempData["MensajeExito"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
-            <strong>¡Anotado!</strong> @TempData["MensajeExito"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-        </div>
-    }
     @if (TempData["MensajeError"] != null)
     {
         <div class="alert alert-warning alert-dismissible fade show shadow-sm" role="alert">

@@ -6,13 +6,6 @@
 
 <div class="container-fluid py-4">
     <!-- Alertas de operaciones de la HU-16 -->
-    @if (TempData["MensajePedido"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
-            ✅ @TempData["MensajePedido"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
     @if (TempData["MensajeIncidencia"] != null)
     {
         <div class="alert alert-warning alert-dismissible fade show shadow-sm mb-4" role="alert">

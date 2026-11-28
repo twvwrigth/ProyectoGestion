@@ -35,6 +35,66 @@ namespace Proyecto.Pages
         // Propiedad para saber si es administrador y enviarlo a la vista
         public bool EsAdminOEncargado { get; set; }
 
+        // Las cancelaciones y devoluciones NO son "movimientos extra": no se
+        // listan en Movimientos Extra del Turno ni se suman en TotalSalidas
+        // (su efecto ya está en el neto de las ventas). Se reconocen por el
+        // Motivo que les ponía el código que los creaba; las nuevas ya no
+        // crean MovimientoCaja.
+        private static bool EsMovimientoDeReembolso(MovimientoCaja m) =>
+            (m.Motivo ?? "").StartsWith("Cancelación de venta") ||
+            (m.Motivo ?? "").StartsWith("Devolución de venta");
+
+        // Filtros del historial de ventas, copiados de Empleados: se ligan
+        // por GET y se aplican en el servidor al enviar el formulario
+        // (Buscar / Aplicar Filtros).
+        [BindProperty(SupportsGet = true)]
+        public string? BuscarCliente { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public string? FiltroEstadoVenta { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public string? FiltroFormaPagoVenta { get; set; }
+
+        // Ventas del turno ya filtradas para el historial. Los saldos y el
+        // corte usan CajaAbierta.Ventas completo, no esta lista.
+        public List<Venta> VentasFiltradas { get; set; } = new();
+
+        // Neto que una venta aporta al saldo: total menos lo reembolsado.
+        // Una cancelada vale 0 (su cobro se revirtió completo) y una
+        // devuelta parcial aporta lo que quedó en caja.
+        private static decimal NetoVenta(Venta v, Dictionary<int, decimal> reembolsos)
+        {
+            decimal reembolsado = v.Estado == "Cancelada"
+                ? v.Total
+                : (reembolsos.TryGetValue(v.FolioVenta, out var r) ? r : 0m);
+            return v.Total - reembolsado;
+        }
+
+        // Filtros del historial de ventas (copiado de Empleados): la
+        // búsqueda es por cliente; "completada" = venta activa.
+        private List<Venta> FiltrarVentas(IEnumerable<Venta>? ventas)
+        {
+            var lista = (ventas ?? Enumerable.Empty<Venta>()).ToList();
+            if (!string.IsNullOrWhiteSpace(BuscarCliente))
+            {
+                var texto = BuscarCliente.Trim();
+                lista = lista.Where(v => (v.IdClienteNavigation?.Nombre ?? "")
+                    .Contains(texto, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+            if (!string.IsNullOrWhiteSpace(FiltroEstadoVenta) && FiltroEstadoVenta != "todas")
+            {
+                lista = FiltroEstadoVenta == "completada"
+                    ? lista.Where(v => v.Estado == "Activa").ToList()
+                    : lista.Where(v => v.Estado.Equals(FiltroEstadoVenta, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+            if (!string.IsNullOrWhiteSpace(FiltroFormaPagoVenta) && FiltroFormaPagoVenta != "todas")
+            {
+                lista = lista.Where(v => v.FormaPago == FiltroFormaPagoVenta).ToList();
+            }
+            return lista;
+        }
+
         [BindProperty] public decimal FondoInicial { get; set; }
         [BindProperty] public string TipoMovimiento { get; set; } = "";
         [BindProperty] public decimal MontoMovimiento { get; set; }
@@ -61,6 +121,9 @@ namespace Proyecto.Pages
                     .ThenInclude(v => v.IdClienteNavigation)
                 .Include(c => c.Ventas)
                     .ThenInclude(v => v.IdProductoNavigation)
+                .Include(c => c.Ventas)
+                    .ThenInclude(v => v.DetallesVenta)
+                        .ThenInclude(d => d.IdProductoNavigation)
                 .FirstOrDefaultAsync(c => c.Estado == "Abierta");
 
             // SCRUM-12 HU-19: si viene un folio, cargar el pedido para mostrar su saldo a liquidar.
@@ -108,18 +171,35 @@ namespace Proyecto.Pages
             // Calculamos saldos si es el dueño de la caja O si es Admin/Encargado
             if (CajaAbierta != null && (CajaAbierta.IdEmpleado == CurrentUserId || EsAdminOEncargado))
             {
+                // Reembolsos por folio (suma de las Devoluciones de cada venta).
+                // Las ventas aportan su NETO: una devuelta parcial solo aporta
+                // lo que quedó en caja, y una cancelada no aporta nada.
+                var folios = CajaAbierta.Ventas.Select(v => v.FolioVenta).ToList();
+                var reembolsos = await _context.Devoluciones
+                    .Where(d => folios.Contains(d.FolioVenta))
+                    .GroupBy(d => d.FolioVenta)
+                    .ToDictionaryAsync(g => g.Key, g => g.Sum(d => d.Monto));
+
                 decimal VentasActuales = 0;
                 foreach (var v in CajaAbierta.Ventas)
                 {
                     if (v.FormaPago == "Efectivo")
                     {
-                        VentasActuales += v.Total;
+                        VentasActuales += NetoVenta(v, reembolsos);
                     }
                 }
                 TotalEntradas = CajaAbierta.MovimientoCajas.Where(m => m.Tipo == "Entrada").Sum(m => m.Monto);
-                TotalSalidas = CajaAbierta.MovimientoCajas.Where(m => m.Tipo == "Salida").Sum(m => m.Monto);
+                // "Movimientos extra" son solo los manuales: cancelaciones y
+                // devoluciones no se listan ni se suman aquí.
+                TotalSalidas = CajaAbierta.MovimientoCajas
+                    .Where(m => m.Tipo == "Salida" && !EsMovimientoDeReembolso(m))
+                    .Sum(m => m.Monto);
                 SaldoActual = CajaAbierta.FondoInicial + TotalEntradas - TotalSalidas + VentasActuales;
             }
+
+            // Historial de ventas filtrado (como en Empleados). Solo afecta
+            // a la tabla; los saldos usan todas las ventas del turno.
+            VentasFiltradas = FiltrarVentas(CajaAbierta?.Ventas);
 
             return Page();
         }
@@ -466,20 +546,36 @@ namespace Proyecto.Pages
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                var movimiento = new MovimientoCaja
-                {
-                    IdCajaTurno = cajaAbierta.IdCajaTurno,
-                    Tipo = "Salida",
-                    Monto = venta.Total,
-                    Motivo = $"Cancelación de venta folio {folioVenta}. {motivo.Trim()}",
-                    Fecha = DateTime.Now
-                };
-                _context.MovimientoCaja.Add(movimiento);
+                // La cancelación ya NO crea un MovimientoCaja de salida: no
+                // debe aparecer en "Movimientos Extra del Turno". El saldo
+                // queda correcto porque las ventas canceladas ya no se suman
+                // en VentasActuales (OnGet) ni en VentasEfectivo (Corte).
 
-                var producto = await _context.Productos.FindAsync(venta.IdProducto);
-                if (producto != null)
+                // Regresar al inventario TODOS los productos de la venta
+                // (líneas de DetalleVenta). Si la venta no tiene líneas
+                // (ventas viejas o de reparación), se usa el producto y la
+                // cantidad de la venta como antes.
+                var lineas = await _context.DetalleVenta
+                    .Where(d => d.FolioVenta == folioVenta)
+                    .ToListAsync();
+                if (lineas.Any())
                 {
-                    producto.Existencia = (producto.Existencia ?? 0) + venta.Cantidad;
+                    foreach (var linea in lineas)
+                    {
+                        var prodLinea = await _context.Productos.FindAsync(linea.IdProducto);
+                        if (prodLinea != null)
+                        {
+                            prodLinea.Existencia = (prodLinea.Existencia ?? 0) + linea.Cantidad;
+                        }
+                    }
+                }
+                else
+                {
+                    var producto = await _context.Productos.FindAsync(venta.IdProducto);
+                    if (producto != null)
+                    {
+                        producto.Existencia = (producto.Existencia ?? 0) + venta.Cantidad;
+                    }
                 }
 
                 venta.Estado = "Cancelada";

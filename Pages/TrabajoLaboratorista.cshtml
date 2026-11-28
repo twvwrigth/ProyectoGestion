@@ -6,16 +6,19 @@
 
 <div class="container-fluid py-4">
     <h4 class="fw-bold mb-3 text-secondary"><i class="bi bi-tools"></i> Trabajo del Laboratorista</h4>
-    <p class="text-muted small">Visualizando únicamente órdenes asignadas a tu laboratorio (sin precios ni datos
-        personales).</p>
+    @if (Model.EsEncargado)
+    {
+        <p class="text-muted small">Visualizando órdenes de todos los laboratorios (sin precios ni datos personales).</p>
+    }
+    else
+    {
+        <p class="text-muted small">Visualizando únicamente órdenes asignadas a tu laboratorio (sin precios ni datos
+            personales).</p>
+    }
     
         @if (TempData["MensajeError"] != null)
         {
             <div class="alert alert-danger">@TempData["MensajeError"]</div>
-        }
-        @if (TempData["MensajeExito"] != null)
-        {
-            <div class="alert alert-success">@TempData["MensajeExito"]</div>
         }
 
         <div class="card shadow-sm border-0">
@@ -25,6 +28,7 @@
                         <thead class="table-dark">
                             <tr>
                                 <th>Folio</th>
+                                <th>Laboratorio</th>
                                 <th>Fecha Promesa</th>
                                 <th>Estado Actual</th>
                                 <th class="text-start">Ficha Técnica (Receta)</th>
@@ -38,6 +42,7 @@
                                 {
                                     <tr>
                                         <td class="fw-bold fs-5 text-primary">#@pedido.FolioPedido</td>
+                                        <td>@(pedido.IdLaboratorioNavigation?.Nombre ?? "-")</td>
                                         <td>
                                             @if (pedido.FechaPromesa.HasValue)
                                             {
@@ -105,9 +110,17 @@
                         else
                                         {
                                             <tr>
-                                                <td colspan="5" class="py-5 text-muted">No hay pedidos pendientes asignados a tu
-                                                    laboratorio.</td>
-                                                </tr>
+                                                <td colspan="6" class="py-5 text-muted">
+                                                    @if (Model.EsEncargado)
+                                                    {
+                                                        <span>No hay pedidos pendientes en ningún laboratorio.</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>No hay pedidos pendientes asignados a tu laboratorio.</span>
+                                                    }
+                                                </td>
+                                            </tr>
                                             }
                                         </tbody>
                                     </table>

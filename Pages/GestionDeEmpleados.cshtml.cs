@@ -41,6 +41,7 @@ public class GestionDeEmpleadosModel : PageModel
     // ==========================================
     [BindProperty]
     [Required(ErrorMessage = "El nombre es obligatorio.")]
+    [RegularExpression(@"^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$", ErrorMessage = "Solo se permiten letras.")]
     public string Nombre { get; set; } = "";
 
     [BindProperty]

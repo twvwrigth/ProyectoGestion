@@ -30,6 +30,26 @@ namespace Proyecto.Pages
         
         public decimal SaldoEsperado { get; set; }
 
+        // Las cancelaciones y devoluciones NO son "movimientos extra": no se
+        // listan en Movimientos Extra del Turno ni se suman en TotalSalidas
+        // (su efecto ya está en el neto de las ventas). Se reconocen por el
+        // Motivo que les ponía el código que los creaba; las nuevas ya no
+        // crean MovimientoCaja.
+        private static bool EsMovimientoDeReembolso(MovimientoCaja m) =>
+            (m.Motivo ?? "").StartsWith("Cancelación de venta") ||
+            (m.Motivo ?? "").StartsWith("Devolución de venta");
+
+        // Neto que una venta aporta al corte: total menos lo reembolsado.
+        // Una cancelada vale 0 (su cobro se revirtió completo) y una
+        // devuelta parcial aporta lo que quedó en caja.
+        private static decimal NetoVenta(Venta v, Dictionary<int, decimal> reembolsos)
+        {
+            decimal reembolsado = v.Estado == "Cancelada"
+                ? v.Total
+                : (reembolsos.TryGetValue(v.FolioVenta, out var r) ? r : 0m);
+            return v.Total - reembolsado;
+        }
+
         [BindProperty]
         public decimal EfectivoContado { get; set; }
 
@@ -62,11 +82,23 @@ namespace Proyecto.Pages
                 return RedirectToPage("/Index");
 
             TotalEntradas = CajaAbierta.MovimientoCajas.Where(m => m.Tipo == "Entrada").Sum(m => m.Monto);
-            TotalSalidas = CajaAbierta.MovimientoCajas.Where(m => m.Tipo == "Salida").Sum(m => m.Monto);
-            
-            VentasEfectivo = CajaAbierta.Ventas.Where(v => v.FormaPago == "Efectivo").Sum(v => v.Total);
-            VentasTarjeta = CajaAbierta.Ventas.Where(v => v.FormaPago == "Tarjeta").Sum(v => v.Total);
-            VentasTransferencia = CajaAbierta.Ventas.Where(v => v.FormaPago == "Transferencia").Sum(v => v.Total);
+            // "Movimientos extra" son solo los manuales: cancelaciones y
+            // devoluciones no se suman aquí (su efecto ya está en el neto
+            // de las ventas).
+            TotalSalidas = CajaAbierta.MovimientoCajas.Where(m => m.Tipo == "Salida" && !EsMovimientoDeReembolso(m)).Sum(m => m.Monto);
+
+            // Las ventas aportan su NETO por forma de pago: total menos lo
+            // reembolsado (una cancelada vale 0; una devuelta parcial aporta
+            // lo que quedó en caja). Así el corte cuadra aunque las
+            // devoluciones/cancelaciones ya no creen movimiento de salida.
+            var folios = CajaAbierta.Ventas.Select(v => v.FolioVenta).ToList();
+            var reembolsos = await _context.Devoluciones
+                .Where(d => folios.Contains(d.FolioVenta))
+                .GroupBy(d => d.FolioVenta)
+                .ToDictionaryAsync(g => g.Key, g => g.Sum(d => d.Monto));
+            VentasEfectivo = CajaAbierta.Ventas.Where(v => v.FormaPago == "Efectivo").Sum(v => NetoVenta(v, reembolsos));
+            VentasTarjeta = CajaAbierta.Ventas.Where(v => v.FormaPago == "Tarjeta").Sum(v => NetoVenta(v, reembolsos));
+            VentasTransferencia = CajaAbierta.Ventas.Where(v => v.FormaPago == "Transferencia").Sum(v => NetoVenta(v, reembolsos));
 
             SaldoEsperado = CajaAbierta.FondoInicial + TotalEntradas + VentasEfectivo - TotalSalidas;
 
@@ -89,8 +121,15 @@ namespace Proyecto.Pages
                 return RedirectToPage("/Index");
 
             var entradas = caja.MovimientoCajas.Where(m => m.Tipo == "Entrada").Sum(m => m.Monto);
-            var salidas = caja.MovimientoCajas.Where(m => m.Tipo == "Salida").Sum(m => m.Monto);
-            var ventasEf = caja.Ventas.Where(v => v.FormaPago == "Efectivo").Sum(v => v.Total);
+            var salidas = caja.MovimientoCajas.Where(m => m.Tipo == "Salida" && !EsMovimientoDeReembolso(m)).Sum(m => m.Monto);
+            var foliosCierre = caja.Ventas.Select(v => v.FolioVenta).ToList();
+            var reembolsosCierre = await _context.Devoluciones
+                .Where(d => foliosCierre.Contains(d.FolioVenta))
+                .GroupBy(d => d.FolioVenta)
+                .ToDictionaryAsync(g => g.Key, g => g.Sum(d => d.Monto));
+            var ventasEf = caja.Ventas.Where(v => v.FormaPago == "Efectivo").Sum(v => NetoVenta(v, reembolsosCierre));
+            var ventasTarj = caja.Ventas.Where(v => v.FormaPago == "Tarjeta").Sum(v => NetoVenta(v, reembolsosCierre));
+            var ventasTransf = caja.Ventas.Where(v => v.FormaPago == "Transferencia").Sum(v => NetoVenta(v, reembolsosCierre));
             
             var esperado = caja.FondoInicial + entradas + ventasEf - salidas;
             var diferencia = EfectivoContado - esperado;
@@ -102,8 +141,8 @@ namespace Proyecto.Pages
                 TotalEntradas = entradas;
                 TotalSalidas = salidas;
                 VentasEfectivo = ventasEf;
-                VentasTarjeta = caja.Ventas.Where(v => v.FormaPago == "Tarjeta").Sum(v => v.Total);
-                VentasTransferencia = caja.Ventas.Where(v => v.FormaPago == "Transferencia").Sum(v => v.Total);
+                VentasTarjeta = ventasTarj;
+                VentasTransferencia = ventasTransf;
                 SaldoEsperado = esperado;
                 return Page();
             }
@@ -127,8 +166,8 @@ namespace Proyecto.Pages
                     TotalEntradas = entradas;
                     TotalSalidas = salidas;
                     VentasEfectivo = ventasEf;
-                    VentasTarjeta = caja.Ventas.Where(v => v.FormaPago == "Tarjeta").Sum(v => v.Total);
-                    VentasTransferencia = caja.Ventas.Where(v => v.FormaPago == "Transferencia").Sum(v => v.Total);
+                    VentasTarjeta = ventasTarj;
+                    VentasTransferencia = ventasTransf;
                     SaldoEsperado = esperado;
                     return Page();
                 }

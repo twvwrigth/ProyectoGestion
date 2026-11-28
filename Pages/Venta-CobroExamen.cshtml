@@ -23,6 +23,26 @@
         <button type="button" class="btn-close" onclick="cerrarAlerta()"></button>
     </div>
 
+    <!-- Modal: venta registrada. Lleva el enlace al ticket (información
+         extra), por eso es modal y no toast. -->
+    <div class="modal fade" id="modalVentaExito" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-check-circle-fill me-2"></i>Venta registrada</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="textoVentaExito" class="mb-0"></p>
+                </div>
+                <div class="modal-footer">
+                    <a id="btnVerTicketVenta" href="#" target="_blank" class="btn btn-primary"><i class="bi bi-receipt me-1"></i>Ver ticket</a>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <form id="formVenta" method="post" asp-page-handler="ProcesarVenta">
         @Html.AntiForgeryToken()
         <input type="hidden" id="clienteId" name="ClienteId" required />
@@ -950,9 +970,11 @@
                 bootstrap.Modal.getInstance(document.getElementById('modalProcesarCobro')).hide();
 
                 if (data.success) {
-                    mostrarAlerta(`Venta #${data.folioVenta} registrada. Total cobrado: $${data.montoCobrado.toFixed(2)} MXN`, "success");
-                    // HU-12.5: enlace al ticket imprimible de esta venta.
-                    document.getElementById('alertaMensaje').innerHTML += ` <a href="/Ticket?folioVenta=${data.folioVenta}" target="_blank" class="alert-link">Ver ticket</a>`;
+                    // El éxito lleva información extra (el ticket): va en modal,
+                    // no en toast (ver regla de notificaciones).
+                    document.getElementById('textoVentaExito').textContent = `Venta #${data.folioVenta} registrada. Total cobrado: $${data.montoCobrado.toFixed(2)} MXN`;
+                    document.getElementById('btnVerTicketVenta').href = `/Ticket?folioVenta=${data.folioVenta}`;
+                    new bootstrap.Modal(document.getElementById('modalVentaExito')).show();
                     resetearFormularioCompleto();
                 } else {
                     mostrarAlerta("No se pudo completar el cobro.", "warning");

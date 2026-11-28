@@ -8,13 +8,6 @@
     <h2 class="border-bottom pb-2 mb-4">Autorizaciones pendientes</h2>
     <p class="text-muted">HU-03: el Encargado aprueba o rechaza con su usuario y su clave. La acción sensible no se ejecuta aquí: el empleado que la pidió vuelve a intentarla con el folio de la autorización aprobada.</p>
 
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            @TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
     @if (TempData["ErrorMessage"] != null)
     {
         <div class="alert alert-danger alert-dismissible fade show" role="alert">

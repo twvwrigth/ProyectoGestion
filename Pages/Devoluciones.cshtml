@@ -5,10 +5,6 @@
 }
 
 <div class="container-fluid mt-4">
-    @if (TempData["Mensaje"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show">@TempData["Mensaje"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-    }
     @if (TempData["Error"] != null)
     {
         <div class="alert alert-danger alert-dismissible fade show">@TempData["Error"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
@@ -57,6 +53,54 @@
         <p class="text-muted">Una devolución regresa el dinero al cliente y el producto al inventario. La venta queda marcada como <strong>Devuelta</strong>. Exige autorización del encargado y queda en la bitácora.</p>
 
         <div class="card shadow-sm">
+            <div class="card-header bg-transparent border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h6 class="mb-0 fw-bold">Devoluciones registradas</h6>
+                @* Búsqueda y filtros, copiados de Empleados: se aplican al
+                   enviar el formulario (Buscar / Aplicar Filtros). *@
+                <form method="get" class="d-flex align-items-center gap-2 mb-0">
+                    <div class="input-group input-group-sm shadow-sm border rounded-pill bg-white overflow-hidden" style="width: 280px;">
+                        <span class="input-group-text bg-transparent border-0 ps-3 pe-1 text-muted">
+                            <i class="bi bi-search"></i>
+                        </span>
+                        <input type="search" asp-for="BuscarDevolucion" class="form-control border-0 bg-transparent shadow-none px-1" placeholder="Buscar folio, producto, motivo, empleado..." />
+                        @if (!string.IsNullOrWhiteSpace(Model.BuscarDevolucion))
+                        {
+                            <a asp-page="/Devoluciones" class="btn btn-link text-muted pe-2 ps-1 text-decoration-none d-flex align-items-center" title="Limpiar búsqueda">
+                                <i class="bi bi-x-circle-fill"></i>
+                            </a>
+                        }
+                        <button type="submit" class="btn btn-primary px-3 rounded-pill my-1 me-1">Buscar</button>
+                    </div>
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 d-flex align-items-center gap-1 shadow-sm"
+                                type="button" id="dropdownFiltrosDevoluciones"
+                                data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                            <i class="bi bi-funnel-fill"></i> Filtros
+                            @if (!string.IsNullOrWhiteSpace(Model.FiltroFormaPagoDevolucion) && Model.FiltroFormaPagoDevolucion != "todas")
+                            {
+                                <span class="badge bg-primary rounded-pill me-1">●</span>
+                            }
+                            <i class="bi bi-chevron-down small text-muted ms-1"></i>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end p-3 shadow border-0" aria-labelledby="dropdownFiltrosDevoluciones" style="min-width: 260px;">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold mb-1">Forma de pago</label>
+                                <select asp-for="FiltroFormaPagoDevolucion" class="form-select form-select-sm">
+                                    <option value="todas">-- Todas --</option>
+                                    <option value="Efectivo">Efectivo</option>
+                                    <option value="Tarjeta">Tarjeta</option>
+                                    <option value="Transferencia">Transferencia</option>
+                                    <option value="Combinado">Combinado</option>
+                                </select>
+                            </div>
+                            <div class="d-flex gap-2 pt-2">
+                                <button type="submit" class="btn btn-primary btn-sm flex-fill">Aplicar Filtros</button>
+                                <a asp-page="/Devoluciones" class="btn btn-outline-secondary btn-sm flex-fill text-center">Limpiar</a>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
@@ -87,7 +131,7 @@
                         }
                         @if (!Model.Devoluciones.Any())
                         {
-                            <tr><td colspan="8" class="text-center text-muted py-4">No hay devoluciones registradas.</td></tr>
+                            <tr><td colspan="8" class="text-center text-muted py-4">@(Model.HayFiltrosActivos ? "No hay devoluciones que coincidan con los filtros." : "No hay devoluciones registradas.")</td></tr>
                         }
                     </tbody>
                 </table>
@@ -109,20 +153,39 @@
                     </div>
                     <div class="modal-body">
                         <div class="row g-2 mb-3">
-                            <div class="col-md-4">
+                            <div class="col-md-6">
                                 <label class="form-label fw-semibold">Folio de la venta *</label>
-                                <input type="number" name="folioVenta" class="form-control" min="1" required placeholder="Ej. 12" />
+                                <div class="input-group">
+                                    <input type="number" id="folioVentaBuscar" name="folioVenta" class="form-control" min="1" required placeholder="Ej. 12" />
+                                    <button type="button" class="btn btn-outline-primary" id="btnBuscarVenta">Buscar</button>
+                                </div>
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label fw-semibold">Cantidad a devolver *</label>
-                                <input type="number" name="cantidadDevuelta" class="form-control" min="1" value="1" required />
-                            </div>
-                            <div class="col-md-4">
+                            <div class="col-md-6">
                                 <label class="form-label fw-semibold">Monto a devolver ($) *</label>
-                                <input type="number" name="montoDevuelto" class="form-control" min="0.01" step="0.01" required placeholder="0.00" />
-                                <small class="text-muted">Normalmente: precio unitario × cantidad devuelta.</small>
+                                <input type="number" id="montoDevuelto" name="montoDevuelto" class="form-control" min="0.01" step="0.01" required placeholder="0.00" />
+                                <small class="text-muted">Se sugiere la suma de lo seleccionado; puedes cambiarlo.</small>
                             </div>
                         </div>
+                        <div id="ventaBuscada" class="mb-3" style="display:none;">
+                            <div class="alert alert-info py-2 mb-2" id="ventaResumen"></div>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th></th>
+                                            <th>Producto</th>
+                                            <th class="text-center">Comprada</th>
+                                            <th class="text-center">A devolver</th>
+                                            <th class="text-end">Precio unit.</th>
+                                            <th class="text-end">Subtotal</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ventaLineas"></tbody>
+                                </table>
+                            </div>
+                            <small class="text-muted">Marca los productos a devolver y escribe cuántas unidades de cada uno.</small>
+                        </div>
+                        <div id="ventaError" class="alert alert-danger py-2" style="display:none;"></div>
                         <div class="mb-3">
                             <label class="form-label fw-semibold">Motivo *</label>
                             <textarea name="motivo" class="form-control" rows="2" required placeholder="Ej. armazón defectuoso, lente equivocado..."></textarea>
@@ -146,4 +209,84 @@
             </div>
         </div>
     </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var btn = document.getElementById('btnBuscarVenta');
+            if (!btn) return;
+            var folioInput = document.getElementById('folioVentaBuscar');
+            var montoInput = document.getElementById('montoDevuelto');
+            var box = document.getElementById('ventaBuscada');
+            var resumen = document.getElementById('ventaResumen');
+            var cuerpo = document.getElementById('ventaLineas');
+            var errorBox = document.getElementById('ventaError');
+
+            function dinero(n) { return '$' + Number(n).toFixed(2); }
+
+            function recalcular() {
+                var total = 0;
+                cuerpo.querySelectorAll('tr').forEach(function (tr) {
+                    var check = tr.querySelector('.linea-check');
+                    var cant = tr.querySelector('.linea-cantidad');
+                    if (check && check.checked && cant) {
+                        total += parseFloat(cant.dataset.precio || '0') * (parseInt(cant.value || '0', 10) || 0);
+                    }
+                });
+                montoInput.value = total > 0 ? total.toFixed(2) : '';
+            }
+
+            btn.addEventListener('click', async function () {
+                var folio = folioInput.value;
+                if (!folio) return;
+                errorBox.style.display = 'none';
+                box.style.display = 'none';
+                cuerpo.innerHTML = '';
+                montoInput.value = '';
+                try {
+                    var resp = await fetch('?handler=BuscarVenta&folioVenta=' + encodeURIComponent(folio));
+                    var data = await resp.json();
+                    if (!data.success) {
+                        errorBox.textContent = data.error || 'No se encontró la venta.';
+                        errorBox.style.display = 'block';
+                        return;
+                    }
+                    var v = data.venta;
+                    resumen.innerHTML = '<strong>Venta #' + v.folioVenta + '</strong> — ' + v.cliente + ' — ' + v.fecha + ' — ' + v.formaPago + ' — Total: <strong>' + dinero(v.total) + '</strong>';
+                    v.lineas.forEach(function (l, i) {
+                        var tr = document.createElement('tr');
+                        tr.innerHTML =
+                            '<td class="text-center"><input type="checkbox" class="form-check-input linea-check" checked /></td>' +
+                            '<td>' + l.producto + '</td>' +
+                            '<td class="text-center">' + l.cantidad + '</td>' +
+                            '<td class="text-center">' +
+                                '<input type="hidden" name="lineas.Index" value="' + i + '" />' +
+                                '<input type="hidden" name="lineas[' + i + '].IdDetalleVenta" value="' + l.idDetalleVenta + '" />' +
+                                '<input type="number" name="lineas[' + i + '].Cantidad" class="form-control form-control-sm linea-cantidad text-center" min="0" max="' + l.cantidad + '" value="' + l.cantidad + '" data-precio="' + l.precioUnitario + '" style="width:80px; display:inline-block;" />' +
+                            '</td>' +
+                            '<td class="text-end">' + dinero(l.precioUnitario) + '</td>' +
+                            '<td class="text-end">' + dinero(l.subtotal) + '</td>';
+                        cuerpo.appendChild(tr);
+                    });
+                    box.style.display = 'block';
+                    recalcular();
+                    cuerpo.querySelectorAll('tr').forEach(function (tr) {
+                        var check = tr.querySelector('.linea-check');
+                        var cant = tr.querySelector('.linea-cantidad');
+                        check.addEventListener('change', function () {
+                            cant.disabled = !check.checked;
+                            recalcular();
+                        });
+                        cant.addEventListener('input', recalcular);
+                        cant.addEventListener('change', recalcular);
+                    });
+                } catch (e) {
+                    errorBox.textContent = 'No se pudo buscar la venta. Inténtalo de nuevo.';
+                    errorBox.style.display = 'block';
+                }
+            });
+        })();
+    </script>
 }

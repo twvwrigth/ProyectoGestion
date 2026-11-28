@@ -5,15 +5,7 @@
 }
 
 <div class="container-fluid py-4">
-    <!-- Alertas de Éxito y Error -->
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
-            <i class="bi bi-check-circle-fill me-2"></i> @TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-
+    <!-- Alertas de Error -->
     @if (TempData["ErrorMessage"] != null)
     {
         <div class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
@@ -164,6 +156,18 @@
             </div>
         </div>
 
+        @* "Movimientos extra" son solo los manuales: las cancelaciones y
+           devoluciones no salen aquí (su efecto está en el neto de la
+           venta). Se reconocen por el Motivo que les ponía el código que
+           los creaba; las nuevas ya no crean MovimientoCaja.
+           (Sin @{ }: esto ya está dentro del bloque else de la vista, y
+           ahí la variable se declara directamente.) *@
+        var movimientosExtra = Model.CajaAbierta?.MovimientoCajas?
+            .Where(m => !(m.Motivo ?? "").StartsWith("Cancelación de venta") &&
+                        !(m.Motivo ?? "").StartsWith("Devolución de venta"))
+            .OrderByDescending(m => m.Fecha)
+            .ToList() ?? new List<Proyecto.Models.MovimientoCaja>();
+
         <div class="card shadow-sm border-0">
             <div class="card-header bg-transparent border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <h6 class="mb-0 fw-bold">Movimientos Extra del Turno</h6>
@@ -186,9 +190,9 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @if(Model.CajaAbierta.MovimientoCajas != null && Model.CajaAbierta.MovimientoCajas.Any())
+                            @if(movimientosExtra.Any())
                             {
-                                @foreach (var mov in Model.CajaAbierta.MovimientoCajas.OrderByDescending(m => m.Fecha))
+                                @foreach (var mov in movimientosExtra)
                                 {
                                     <tr>
                                         <td class="ps-3">@mov.Fecha.ToString("hh:mm tt")</td>
@@ -220,8 +224,74 @@
 
         @* SCRUM-12 HU-19: historial de ventas del turno (antes solo se listaban los movimientos extra). *@
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-transparent border-bottom py-3">
+            <div class="card-header bg-transparent border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <h6 class="mb-0 fw-bold">Historial de ventas del turno</h6>
+                <form method="get" class="d-flex align-items-center gap-2 mb-0">
+                    @* Barra de búsqueda por cliente (copiada de Empleados). *@
+                    <div class="input-group input-group-sm shadow-sm border rounded-pill bg-white overflow-hidden" style="width: 280px;">
+                        <span class="input-group-text bg-transparent border-0 ps-3 pe-1 text-muted">
+                            <i class="bi bi-search"></i>
+                        </span>
+                        <input type="search"
+                               asp-for="BuscarCliente"
+                               class="form-control border-0 bg-transparent shadow-none px-1"
+                               placeholder="Buscar por cliente..." />
+                        @if (!string.IsNullOrWhiteSpace(Model.BuscarCliente))
+                        {
+                            <a asp-page="/Index"
+                               class="btn btn-link text-muted pe-2 ps-1 text-decoration-none d-flex align-items-center"
+                               title="Limpiar búsqueda">
+                                <i class="bi bi-x-circle-fill"></i>
+                            </a>
+                        }
+                        <button type="submit" class="btn btn-primary px-3 rounded-pill my-1 me-1">
+                            Buscar
+                        </button>
+                    </div>
+                    @* Filtros: estado y forma de pago (copiados de Empleados). *@
+                    <div class="dropdown">
+                        <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 d-flex align-items-center gap-1 shadow-sm"
+                                type="button" id="dropdownFiltrosVentas"
+                                data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                            <i class="bi bi-funnel-fill"></i> Filtros
+                            @if ((!string.IsNullOrWhiteSpace(Model.FiltroEstadoVenta) && Model.FiltroEstadoVenta != "todas") ||
+                                 (!string.IsNullOrWhiteSpace(Model.FiltroFormaPagoVenta) && Model.FiltroFormaPagoVenta != "todas"))
+                            {
+                                <span class="badge bg-primary rounded-pill me-1">●</span>
+                            }
+                            <i class="bi bi-chevron-down small text-muted ms-1"></i>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end p-3 shadow border-0" aria-labelledby="dropdownFiltrosVentas" style="min-width: 260px;">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold mb-1">Estado</label>
+                                <select asp-for="FiltroEstadoVenta" class="form-select form-select-sm">
+                                    <option value="todas">-- Todas --</option>
+                                    <option value="completada">Completadas</option>
+                                    <option value="cancelada">Canceladas</option>
+                                    <option value="devuelta">Devueltas</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold mb-1">Forma de pago</label>
+                                <select asp-for="FiltroFormaPagoVenta" class="form-select form-select-sm">
+                                    <option value="todas">-- Todas --</option>
+                                    <option value="Efectivo">Efectivo</option>
+                                    <option value="Tarjeta">Tarjeta</option>
+                                    <option value="Transferencia">Transferencia</option>
+                                    <option value="Combinado">Combinado</option>
+                                </select>
+                            </div>
+                            <div class="d-flex gap-2 pt-2">
+                                <button type="submit" class="btn btn-primary btn-sm flex-fill">
+                                    Aplicar Filtros
+                                </button>
+                                <a asp-page="/Index" class="btn btn-outline-secondary btn-sm flex-fill text-center">
+                                    Limpiar
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </form>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive table-card">
@@ -238,18 +308,37 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @if (Model.CajaAbierta.Ventas != null && Model.CajaAbierta.Ventas.Any())
+                            @if (Model.VentasFiltradas.Any())
                             {
-                                @foreach (var v in Model.CajaAbierta.Ventas.OrderByDescending(v => v.FolioVenta))
+                                @foreach (var v in Model.VentasFiltradas.OrderByDescending(v => v.FolioVenta))
                                 {
                                     <tr>
                                         <td class="ps-3">#@v.FolioVenta@(v.IdPedido != null ? $" (pedido #{v.IdPedido})" : "")</td>
                                         <td>@v.IdClienteNavigation?.Nombre</td>
-                                        <td>@v.IdProductoNavigation?.Nombre</td>
+                                        <td>
+                                            @{
+                                                var lineasVenta = v.DetallesVenta?.ToList() ?? new List<Proyecto.Models.DetalleVenta>();
+                                            }
+                                            @if (lineasVenta.Any())
+                                            {
+                                                <span>@lineasVenta[0].IdProductoNavigation?.Nombre</span>
+                                                @if (lineasVenta.Count > 1)
+                                                {
+                                                    <span class="text-muted small"> y @(lineasVenta.Count - 1) más</span>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span>@v.IdProductoNavigation?.Nombre</span>
+                                            }
+                                        </td>
                                         <td>@v.FormaPago</td>
                                         <td>@v.Fecha.ToString("dd/MM/yyyy")</td>
                                         <td class="text-end fw-bold">$@v.Total.ToString("0.00")</td>
                                         <td class="text-end pe-3">
+                                            <button type="button" class="btn btn-sm btn-outline-primary me-1" data-bs-toggle="modal" data-bs-target="#modalDetalles_@v.FolioVenta">
+                                                <i class="bi bi-list-ul me-1"></i>Detalles
+                                            </button>
                                             @if (v.Estado == "Activa")
                                             {
                                                 @if (v.IdPedido == null)
@@ -270,42 +359,13 @@
                                         </td>
                                     </tr>
 
-                                    <div class="modal fade" id="modalCancelar_@v.FolioVenta" tabindex="-1" aria-hidden="true">
-                                        <div class="modal-dialog">
-                                            <div class="modal-content">
-                                                <form method="post" asp-page-handler="CancelarVenta">
-                                                    <div class="modal-header bg-danger text-white">
-                                                        <h5 class="modal-title">Cancelar venta folio @v.FolioVenta</h5>
-                                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                                    </div>
-                                                    <div class="modal-body">
-                                                        <input type="hidden" name="folioVenta" value="@v.FolioVenta" />
-                                                        <p>Se devuelve <strong>$@v.Total.ToString("0.00")</strong> al cliente (reversión de caja) y se regresan <strong>@v.Cantidad</strong> unidades de <strong>@(v.IdProductoNavigation?.Nombre ?? "-")</strong> al inventario.</p>
-                                                        <div class="mb-3">
-                                                            <label class="form-label fw-semibold">Motivo de la cancelación *</label>
-                                                            <textarea name="motivo" class="form-control" rows="2" required placeholder="Ej. el cliente se arrepintió, producto defectuoso..."></textarea>
-                                                        </div>
-                                                        @if (!User.IsInRole("Encargado") && !User.IsInRole("Admin"))
-                                                        {
-                                                        <p class="fw-bold small mb-2">Autorización del encargado *</p>
-                                                        <div class="row g-2">
-                                                            <div class="col-6"><input type="text" name="usuarioEncargado" class="form-control" placeholder="Usuario del encargado" /></div>
-                                                            <div class="col-6"><input type="password" name="claveEncargado" class="form-control" placeholder="Clave del encargado" /></div>
-                                                        </div>
-                                                        <div class="mt-2"><input type="number" name="idAutorizacion" class="form-control" placeholder="O folio de autorización aprobada" /></div>
-                                                        <small class="text-muted">Si ya tienes un folio aprobado, ponlo ahí y deja usuario/clave vacíos.</small>
-                                                        }
-                                                    </div>
-                                                    <div class="modal-footer">
-                                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
-                                                        <button type="submit" class="btn btn-danger">Cancelar venta</button>
-                                                    </div>
-                                                </form>
-                                            </div>
-                                        </div>
-                                    </div>
-
                                 }
+                            }
+                            else if (Model.CajaAbierta.Ventas != null && Model.CajaAbierta.Ventas.Any())
+                            {
+                                <tr>
+                                    <td colspan="7" class="text-center py-4 text-muted">No hay ventas que coincidan con los filtros.</td>
+                                </tr>
                             }
                             else
                             {
@@ -318,6 +378,109 @@
                 </div>
             </div>
         </div>
+
+        @* Modales de cada venta (cancelar y detalles): van FUERA de la tabla.
+           Un <div> dentro del <tbody> rompe el acomodo de las filas, que se
+           ven apiladas, y el modal se muestra dentro del flujo en vez de
+           flotante. *@
+        @if (Model.VentasFiltradas.Any())
+        {
+            @foreach (var v in Model.VentasFiltradas.OrderByDescending(v => v.FolioVenta))
+            {
+                var lineasVentaModal = v.DetallesVenta?.ToList() ?? new List<Proyecto.Models.DetalleVenta>();
+
+                <div class="modal fade" id="modalCancelar_@v.FolioVenta" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form method="post" asp-page-handler="CancelarVenta">
+                                <div class="modal-header bg-danger text-white">
+                                    <h5 class="modal-title">Cancelar venta folio @v.FolioVenta</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <input type="hidden" name="folioVenta" value="@v.FolioVenta" />
+                                    <p>La venta quedará como <strong>Cancelada</strong> y dejará de contar en el total de ventas del turno (por eso ya no se registra como movimiento extra). Se regresan todos sus productos al inventario.</p>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold">Motivo de la cancelación *</label>
+                                        <textarea name="motivo" class="form-control" rows="2" required placeholder="Ej. el cliente se arrepintió, producto defectuoso..."></textarea>
+                                    </div>
+                                    @if (!User.IsInRole("Encargado") && !User.IsInRole("Admin"))
+                                    {
+                                    <p class="fw-bold small mb-2">Autorización del encargado *</p>
+                                    <div class="row g-2">
+                                        <div class="col-6"><input type="text" name="usuarioEncargado" class="form-control" placeholder="Usuario del encargado" /></div>
+                                        <div class="col-6"><input type="password" name="claveEncargado" class="form-control" placeholder="Clave del encargado" /></div>
+                                    </div>
+                                    <div class="mt-2"><input type="number" name="idAutorizacion" class="form-control" placeholder="O folio de autorización aprobada" /></div>
+                                    <small class="text-muted">Si ya tienes un folio aprobado, ponlo ahí y deja usuario/clave vacíos.</small>
+                                    }
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                                    <button type="submit" class="btn btn-danger">Cancelar venta</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal fade" id="modalDetalles_@v.FolioVenta" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-lg">
+                        <div class="modal-content">
+                            <div class="modal-header bg-primary text-white">
+                                <h5 class="modal-title">Venta folio @v.FolioVenta</h5>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <p class="mb-2">Cliente: <strong>@v.IdClienteNavigation?.Nombre</strong> — @v.Fecha.ToString("dd/MM/yyyy") — @v.FormaPago — Estado: <strong>@v.Estado</strong></p>
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-striped align-middle mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Producto</th>
+                                                <th class="text-center">Cant.</th>
+                                                <th class="text-end">Precio unit.</th>
+                                                <th class="text-end">Descuento</th>
+                                                <th class="text-end">Subtotal</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @if (lineasVentaModal.Any())
+                                            {
+                                                @foreach (var d in lineasVentaModal)
+                                                {
+                                                    <tr>
+                                                        <td>@d.IdProductoNavigation?.Nombre</td>
+                                                        <td class="text-center">@d.Cantidad</td>
+                                                        <td class="text-end">$@d.PrecioUnitario.ToString("0.00")</td>
+                                                        <td class="text-end">$@d.Descuento.ToString("0.00")</td>
+                                                        <td class="text-end fw-bold">$@((d.Subtotal - d.Descuento).ToString("0.00"))</td>
+                                                    </tr>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <tr>
+                                                    <td>@v.IdProductoNavigation?.Nombre</td>
+                                                    <td class="text-center">@v.Cantidad</td>
+                                                    <td class="text-end">$@(v.PrecioVenta?.ToString("0.00") ?? "-")</td>
+                                                    <td class="text-end">$0.00</td>
+                                                    <td class="text-end fw-bold">$@v.Total.ToString("0.00")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <p class="text-end mt-2 mb-0">Total: <strong>$@v.Total.ToString("0.00")</strong></p>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
     }
 </div>
 

@@ -4,10 +4,6 @@
     ViewData["Title"] = "Cotización de Lente Graduado";
 }
 
-<!-- SweetAlert2 y Estilos -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
 <!-- ========================================== -->
 <!-- MENÚ DE NAVEGACIÓN DEL MÓDULO COTIZACIONES -->
 <!-- ========================================== -->
@@ -220,18 +216,8 @@
                             // Variable global con el precio del examen obtenido de la BD
                             const descuentoExamenConfigurado = @Model.PrecioExamenConfigurado.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-                            @if (TempData["MensajeExito"] != null)
-                                {
-                                    <text>
-                                            Swal.fire({
-                                                title: '¡Cotización Guardada!',
-                                            text: '@Html.Raw(TempData["MensajeExito"])',
-                                            icon: 'success',
-                                            confirmButtonText: 'Aceptar',
-                                            confirmButtonColor: '#0d6efd'
-                                                                                                        });
-                                    </text>
-                            }
+                            @* El éxito al guardar se muestra con el toast global
+                               (_ToastExito en el _Layout), no con modal. *@
 
                                 document.getElementById('formCotizacion').addEventListener('submit', function (e) {
                                     e.preventDefault();

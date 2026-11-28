@@ -6,11 +6,55 @@
 
 <div class="container-fluid py-4">
     <div class="card shadow-sm border-0">
-        <div class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center">
+        <div class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-1 fw-bold">Historial de Cortes de Caja</h5>
                 <p class="text-muted small mb-0">Revisión gerencial de turnos pasados</p>
             </div>
+            @* Búsqueda y filtros, copiados de Empleados: se aplican al
+               enviar el formulario (Buscar / Aplicar Filtros). *@
+            <form method="get" class="d-flex align-items-center gap-2 mb-0">
+                <div class="input-group input-group-sm shadow-sm border rounded-pill bg-white overflow-hidden" style="width: 280px;">
+                    <span class="input-group-text bg-transparent border-0 ps-3 pe-1 text-muted">
+                        <i class="bi bi-search"></i>
+                    </span>
+                    <input type="search" asp-for="BuscarEmpleado" class="form-control border-0 bg-transparent shadow-none px-1" placeholder="Buscar por empleado..." />
+                    @if (!string.IsNullOrWhiteSpace(Model.BuscarEmpleado))
+                    {
+                        <a asp-page="/Historial" class="btn btn-link text-muted pe-2 ps-1 text-decoration-none d-flex align-items-center" title="Limpiar búsqueda">
+                            <i class="bi bi-x-circle-fill"></i>
+                        </a>
+                    }
+                    <button type="submit" class="btn btn-primary px-3 rounded-pill my-1 me-1">Buscar</button>
+                </div>
+                <div class="dropdown">
+                    <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2 d-flex align-items-center gap-1 shadow-sm"
+                            type="button" id="dropdownFiltrosHistorial"
+                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        <i class="bi bi-funnel-fill"></i> Filtros
+                        @if (!string.IsNullOrWhiteSpace(Model.FiltroDiferencia) && Model.FiltroDiferencia != "todas")
+                        {
+                            <span class="badge bg-primary rounded-pill me-1">●</span>
+                        }
+                        <i class="bi bi-chevron-down small text-muted ms-1"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end p-3 shadow border-0" aria-labelledby="dropdownFiltrosHistorial" style="min-width: 260px;">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold mb-1">Diferencia</label>
+                            <select asp-for="FiltroDiferencia" class="form-select form-select-sm">
+                                <option value="todas">-- Todas --</option>
+                                <option value="cuadrada">Cuadradas</option>
+                                <option value="sobrante">Con sobrante</option>
+                                <option value="faltante">Con faltante</option>
+                            </select>
+                        </div>
+                        <div class="d-flex gap-2 pt-2">
+                            <button type="submit" class="btn btn-primary btn-sm flex-fill">Aplicar Filtros</button>
+                            <a asp-page="/Historial" class="btn btn-outline-secondary btn-sm flex-fill text-center">Limpiar</a>
+                        </div>
+                    </div>
+                </div>
+            </form>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive table-card">
@@ -53,7 +97,7 @@
                         else
                         {
                             <tr>
-                                <td colspan="7" class="text-center py-4 text-muted">No hay cortes registrados en el sistema.</td>
+                                <td colspan="7" class="text-center py-4 text-muted">@(Model.HayFiltrosActivos ? "No hay cortes que coincidan con los filtros." : "No hay cortes registrados en el sistema.")</td>
                             </tr>
                         }
                     </tbody>

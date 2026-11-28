@@ -19,6 +19,10 @@ namespace Proyecto.Pages
 
         public List<Pedido> PedidosLaboratorio { get; set; } = new List<Pedido>();
 
+        // El encargado general ve todos los laboratorios sin tener uno
+        // asignado; el laboratorista solo ve los pedidos de su laboratorio.
+        public bool EsEncargado { get; set; }
+
         public async Task<IActionResult> OnGetAsync()
         {
             // 1. Obtener quién está logueado
@@ -26,20 +30,32 @@ namespace Proyecto.Pages
             int idEmpleado = string.IsNullOrEmpty(idClaim) ? 1 : int.Parse(idClaim); // Por defecto 1 si no hay login aún
 
             var empleado = await _context.Empleados.FindAsync(idEmpleado);
+            EsEncargado = User.IsInRole("Encargado") || User.IsInRole("Admin");
 
-            if (empleado == null || empleado.IdLaboratorio == null)
+            if (empleado == null)
+            {
+                TempData["MensajeError"] = "No se encontró el empleado.";
+                return Page();
+            }
+
+            // El encargado general no necesita laboratorio asignado: ve los
+            // pedidos de TODOS los laboratorios. El laboratorista sí debe
+            // tener uno y solo ve los de su laboratorio.
+            if (!EsEncargado && empleado.IdLaboratorio == null)
             {
                 TempData["MensajeError"] = "No tienes un laboratorio asignado.";
                 return Page();
             }
 
-            // REGLA 1: Solo pedidos de este laboratorio, ordenados por fecha promesa.
-            // Excluimos explícitamente los datos financieros para no mandarlos a la vista.
+            // REGLA 1: pedidos del laboratorio (o de todos, si es encargado),
+            // ordenados por fecha promesa. Excluimos explícitamente los datos
+            // financieros para no mandarlos a la vista.
             PedidosLaboratorio = await _context.Pedidos
     .Include(p => p.IdCotizacionNavigation)
         .ThenInclude(c => c.IdRecetaNavigation)
+    .Include(p => p.IdLaboratorioNavigation)
     // Agregamos "Registrado" a la lista de estados permitidos
-    .Where(p => p.IdLaboratorio == empleado.IdLaboratorio &&
+    .Where(p => (EsEncargado || p.IdLaboratorio == empleado.IdLaboratorio) &&
                (p.Estado == "Registrado" || p.Estado == "Enviado a laboratorio" || p.Estado == "En proceso" || p.Estado == "Con incidencia"))
     .OrderBy(p => p.FechaPromesa)
     .ToListAsync();
