@@ -382,6 +382,7 @@ namespace Proyecto.Pages
 
                 pedido.SaldoPendiente = 0;
                 pedido.Estado = "Entregado";
+                pedido.FechaEntregaReal = DateTime.Now;
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();

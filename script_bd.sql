@@ -1,10 +1,10 @@
 CREATE DATABASE  IF NOT EXISTS `dboptica` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `dboptica`;
--- MySQL dump 10.13  Distrib 8.0.43, for Win64 (x86_64)
+-- MySQL dump 10.13  Distrib 8.0.44, for Win64 (x86_64)
 --
 -- Host: localhost    Database: dboptica
 -- ------------------------------------------------------
--- Server version	8.0.43
+-- Server version	8.0.44
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
@@ -158,7 +158,7 @@ CREATE TABLE `cajaturno` (
 
 LOCK TABLES `cajaturno` WRITE;
 /*!40000 ALTER TABLE `cajaturno` DISABLE KEYS */;
-INSERT INTO `cajaturno` VALUES (1,2,'2026-11-17 09:00:00',1500.00,'Cerrada','2026-11-17 19:00:00',2240.00,2240.00,0.00,NULL),(2,2,'2026-11-18 09:00:00',1500.00,'Cerrada','2026-11-18 16:18:48',16335.00,16335.00,0.00,NULL),(3,1,'2026-11-18 16:18:51',0.00,'Abierta',NULL,NULL,NULL,NULL,NULL);
+INSERT INTO `cajaturno` VALUES (1,2,'2026-11-17 09:00:00',1500.00,'Cerrada','2026-11-17 19:00:00',2410.00,2410.00,0.00,NULL),(2,2,'2026-11-18 09:00:00',1500.00,'Cerrada','2026-11-18 16:18:48',12625.00,12625.00,0.00,NULL),(3,1,'2026-11-18 16:18:51',1500.00,'Abierta',NULL,NULL,NULL,NULL,NULL);
 /*!40000 ALTER TABLE `cajaturno` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -268,7 +268,7 @@ CREATE TABLE `cotizacion` (
   CONSTRAINT `fk_cotizacion_cliente` FOREIGN KEY (`idCliente`) REFERENCES `cliente` (`idCliente`),
   CONSTRAINT `fk_cotizacion_empleado` FOREIGN KEY (`idEmpleado`) REFERENCES `empleado` (`idEmpleado`),
   CONSTRAINT `fk_cotizacion_receta` FOREIGN KEY (`idReceta`) REFERENCES `receta` (`idReceta`)
-) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -277,7 +277,7 @@ CREATE TABLE `cotizacion` (
 
 LOCK TABLES `cotizacion` WRITE;
 /*!40000 ALTER TABLE `cotizacion` DISABLE KEYS */;
-INSERT INTO `cotizacion` VALUES (1,1,2,1,'2026-11-05',4600.00,'2026-11-20',1,1,'Armazón Ray-Ban Clubmaster ($3,200) + Micas Policarbonato Luz Azul ($1,650) - Bonificación examen ($250)',0.00,NULL),(2,2,2,2,'2026-11-07',5100.00,'2026-11-22',1,1,'Armazón Oakley Holbrook Rx ($2,450) + Micas Transitions Gen S ($2,900) - Bonificación examen ($250)',0.00,NULL),(3,3,3,3,'2026-11-10',3400.00,'2026-11-25',0,1,'Armazón propio del cliente + Micas High Index 1.67 ($3,400)',0.00,NULL),(4,4,2,4,'2026-11-12',1800.00,'2026-11-27',1,1,'Armazón Vogue Classic Slim ($1,100) + Micas CR-39 AR ($950) - Bonificación examen ($250)',0.00,NULL),(5,5,3,5,'2026-11-14',2750.00,'2026-11-29',0,1,'Armazón Vogue Classic Slim ($1,100) + Micas Policarbonato Luz Azul ($1,650)',0.00,NULL),(6,6,2,6,'2026-11-16',5850.00,'2026-12-01',1,1,'Armazón Ray-Ban Clubmaster ($3,200) + Micas Transitions Gen S ($2,900) - Bonificación examen ($250)',0.00,NULL),(7,5,1,5,'2026-11-18',4720.00,'2026-12-03',1,1,'Mica (RECOMENDADA) - Policarbonato - Antirreflejante + Filtro Luz Azul | Ray-Ban Clubmaster | Kit Limpieza Microf.',0.00,NULL),(8,1,1,1,'2026-11-24',700.00,'2026-12-09',1,1,'Mica (MINIMA) - CR-39 - Antirreflejante Básico',0.00,NULL),(9,8,1,7,'2026-11-27',3270.00,'2026-12-12',1,1,'Mica (RECOMENDADA) - High Index 1.67 - Antirreflejante Hidrofóbico + Luz Azul | Kit Limpieza Microf.',0.00,NULL),(10,5,1,5,'2026-11-27',1400.00,'2026-12-12',1,1,'Mica (RECOMENDADA) - Policarbonato - Antirreflejante + Filtro Luz Azul',0.00,NULL),(11,3,1,3,'2026-11-27',3400.00,'2026-12-12',0,1,'Mica (RECOMENDADA) - High Index 1.67 - Antirreflejante Hidrofóbico + Luz Azul',0.00,NULL);
+INSERT INTO `cotizacion` VALUES (1,1,2,1,'2026-11-05',4600.00,'2026-11-20',1,1,'Armazón Ray-Ban Clubmaster ($3,200) + Micas Policarbonato Luz Azul ($1,650) - Bonificación examen ($250)',0.00,NULL),(2,2,2,2,'2026-11-07',5100.00,'2026-11-22',1,1,'Armazón Oakley Holbrook Rx ($2,450) + Micas Transitions Gen S ($2,900) - Bonificación examen ($250)',0.00,NULL),(3,3,3,3,'2026-11-10',3400.00,'2026-11-25',0,1,'Armazón propio del cliente + Micas High Index 1.67 ($3,400)',0.00,NULL),(4,4,2,4,'2026-11-12',1800.00,'2026-11-27',1,1,'Armazón Vogue Classic Slim ($1,100) + Micas CR-39 AR ($950) - Bonificación examen ($250)',0.00,NULL),(5,5,3,5,'2026-11-14',2750.00,'2026-11-29',0,1,'Armazón Vogue Classic Slim ($1,100) + Micas Policarbonato Luz Azul ($1,650)',0.00,NULL),(6,6,2,6,'2026-11-16',5850.00,'2026-12-01',1,1,'Armazón Ray-Ban Clubmaster ($3,200) + Micas Transitions Gen S ($2,900) - Bonificación examen ($250)',0.00,NULL),(7,5,1,5,'2026-11-18',4720.00,'2026-12-03',1,1,'Mica (RECOMENDADA) - Policarbonato - Antirreflejante + Filtro Luz Azul | Ray-Ban Clubmaster | Kit Limpieza Microf.',0.00,NULL),(8,1,1,1,'2026-11-24',700.00,'2026-12-09',1,1,'Mica (MINIMA) - CR-39 - Antirreflejante Básico',0.00,NULL),(9,8,1,7,'2026-11-27',3270.00,'2026-12-12',1,1,'Mica (RECOMENDADA) - High Index 1.67 - Antirreflejante Hidrofóbico + Luz Azul | Kit Limpieza Microf.',0.00,NULL),(10,5,1,5,'2026-11-27',1400.00,'2026-12-12',1,1,'Mica (RECOMENDADA) - Policarbonato - Antirreflejante + Filtro Luz Azul',0.00,NULL),(11,3,1,3,'2026-11-27',3400.00,'2026-12-12',0,1,'Mica (RECOMENDADA) - High Index 1.67 - Antirreflejante Hidrofóbico + Luz Azul',0.00,NULL),(12,2,2,2,'2026-11-26',3150.00,'2026-12-11',1,1,'Armazón Oakley Holbrook Rx ($2,450) + Micas CR-39 AR ($950) - Bonificación examen ($250)',0.00,NULL);
 /*!40000 ALTER TABLE `cotizacion` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -305,7 +305,7 @@ CREATE TABLE `detalle_venta` (
   CONSTRAINT `chk_dv_cantidad` CHECK ((`cantidad` > 0)),
   CONSTRAINT `chk_dv_precio` CHECK ((`precioUnitario` >= 0)),
   CONSTRAINT `chk_dv_subtotal` CHECK ((`subtotal` = (`cantidad` * `precioUnitario`)))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -314,6 +314,7 @@ CREATE TABLE `detalle_venta` (
 
 LOCK TABLES `detalle_venta` WRITE;
 /*!40000 ALTER TABLE `detalle_venta` DISABLE KEYS */;
+INSERT INTO `detalle_venta` VALUES (13,7,1,1,3200.00,3200.00,0.00),(14,7,4,1,3500.00,3500.00,0.00),(15,7,5,1,890.00,890.00,0.00),(16,8,1,1,3200.00,3200.00,0.00),(17,8,5,1,890.00,890.00,0.00),(18,8,6,1,220.00,220.00,0.00);
 /*!40000 ALTER TABLE `detalle_venta` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -380,7 +381,7 @@ CREATE TABLE `empleado` (
   KEY `fk_empleado_laboratorio` (`idLaboratorio`),
   CONSTRAINT `fk_empleado_laboratorio` FOREIGN KEY (`idLaboratorio`) REFERENCES `laboratorio` (`idLaboratorio`),
   CONSTRAINT `fk_empleado_rol` FOREIGN KEY (`idRol`) REFERENCES `rol` (`idRol`)
-) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -389,7 +390,7 @@ CREATE TABLE `empleado` (
 
 LOCK TABLES `empleado` WRITE;
 /*!40000 ALTER TABLE `empleado` DISABLE KEYS */;
-INSERT INTO `empleado` VALUES (1,1,NULL,'Luis David Sosa Fernandez','sosa','admin123',1,0,NULL),(2,2,NULL,'Laura Sánchez','lsanchez','Venta123',1,0,NULL),(3,2,NULL,'Diego Morales','dmorales','Venta123',1,0,NULL),(4,3,NULL,'Dra. Fernanda Ortiz','fortiz','Opto123',1,0,NULL),(5,4,1,'Carlos Domínguez','cdominguez','Lab123',1,0,NULL),(6,4,2,'Héctor Vargas','hvargas','Lab123',1,0,NULL),(7,4,1,'Kendar','kakendar@sosacorp.com','contrasenakakendar@sosacorp.com',1,0,NULL),(8,4,1,'sdfsdf','sdfsd@sfsd','contrasenasd',0,0,NULL),(9,4,1,'sdfsdffsdfg','sdfs@ssdsd','contrasenasdfs@ssdsd',0,0,NULL),(10,4,1,'sdfsdfsdf','sdfsdfs@sdfsdf','contrasenasdfsdfs@sdfsdf',0,0,NULL),(11,4,1,'sdfsdfsdfsdqs','sdfsdfsdfsd@sdfsdf','contrasenasdfsdfsdfsd@sdfsdf',0,0,NULL),(12,4,1,'sdfsssssssssssssssssssssssssssssssssss','sdfsdf@asdfsdf','contrasenasdfsdf@asdfsdf',0,0,NULL);
+INSERT INTO `empleado` VALUES (1,1,NULL,'Luis David Sosa Fernandez','sosa','admin123',1,0,NULL),(2,2,NULL,'Laura Sánchez','lsanchez','Venta123',1,0,NULL),(3,2,NULL,'Diego Morales','dmorales','Venta123',1,0,NULL),(4,3,NULL,'Dra. Fernanda Ortiz','fortiz','Opto123',1,0,NULL),(5,4,1,'Carlos Domínguez','cdominguez','Lab123',1,0,NULL),(6,4,2,'Héctor Vargas','hvargas','Lab123',1,0,NULL),(7,2,NULL,'Sofía Mendoza Ruiz','smendoza','Venta123',1,0,NULL);
 /*!40000 ALTER TABLE `empleado` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -412,7 +413,7 @@ CREATE TABLE `historial_pedido` (
   KEY `fk_historial_empleado` (`idEmpleado`),
   CONSTRAINT `fk_historial_empleado` FOREIGN KEY (`idEmpleado`) REFERENCES `empleado` (`idEmpleado`),
   CONSTRAINT `fk_historial_pedido` FOREIGN KEY (`folioPedido`) REFERENCES `pedido` (`folioPedido`)
-) ENGINE=InnoDB AUTO_INCREMENT=21 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -421,7 +422,7 @@ CREATE TABLE `historial_pedido` (
 
 LOCK TABLES `historial_pedido` WRITE;
 /*!40000 ALTER TABLE `historial_pedido` DISABLE KEYS */;
-INSERT INTO `historial_pedido` VALUES (1,1,2,'Registrado','2026-11-05 11:00:00','Pedido registrado con 50% de anticipo ($2,300.00).'),(2,1,5,'En proceso','2026-11-06 09:15:00','Biselado y montaje iniciado en taller propio.'),(3,1,5,'Terminado','2026-11-08 16:30:00','Control de calidad aprobado.'),(4,1,2,'Entregado','2026-11-10 17:20:00','Cliente liquidó saldo de $2,300.00 y recibió sus lentes.'),(5,2,2,'Registrado','2026-11-07 12:10:00','Anticipo del 50% cobrado.'),(6,2,2,'Enviado a laboratorio','2026-11-07 17:00:00','Enviado por mensajería a Essilor Veracruz.'),(7,2,2,'Recibido en óptica','2026-11-14 13:00:00','Recibido de laboratorio externo, graduación verificada.'),(8,2,2,'Listo para entrega','2026-11-14 13:20:00','Se notificó al cliente vía WhatsApp.'),(9,3,3,'Registrado','2026-11-10 10:30:00','Se recibe armazón del cliente en buen estado.'),(10,3,3,'Enviado a laboratorio','2026-11-10 16:00:00','Enviado para tallado High Index 1.67.'),(11,3,1,'Con incidencia','2026-11-16 11:45:00','Laboratorio reporta falla en tratamiento AR; se repite mica sin costo.'),(12,4,2,'Registrado','2026-11-12 14:00:00','Pedido liquidado al 100% desde mostrador.'),(13,4,5,'Terminado','2026-11-17 18:00:00','Montaje finalizado en taller central.'),(14,5,3,'Registrado','2026-11-14 11:20:00','Anticipo de $1,500.00 registrado.'),(15,5,3,'En proceso','2026-11-15 10:00:00','En tallado de oblea bifocal en Óptica Industrial del Golfo.'),(16,6,2,'Registrado','2026-11-16 16:10:00','Anticipo recibido. Pendiente de envío a laboratorio.'),(17,10,5,'En proceso','2026-11-27 17:25:21','Producción actualizada a: En proceso'),(18,11,5,'En proceso','2026-11-27 19:16:07','Producción actualizada a: En proceso'),(19,11,5,'Terminado','2026-11-27 19:17:20','Producción actualizada a: Terminado'),(20,8,5,'En proceso','2026-11-27 19:32:05','Producción actualizada a: En proceso');
+INSERT INTO `historial_pedido` VALUES (1,1,2,'Registrado','2026-11-05 11:00:00','Pedido registrado con 50% de anticipo ($2,300.00).'),(2,1,5,'En proceso','2026-11-06 09:15:00','Biselado y montaje iniciado en taller propio.'),(3,1,5,'Terminado','2026-11-08 16:30:00','Control de calidad aprobado.'),(4,1,2,'Entregado','2026-11-10 17:20:00','Cliente liquidó saldo de $2,300.00 y recibió sus lentes.'),(5,2,2,'Registrado','2026-11-07 12:10:00','Anticipo del 50% cobrado.'),(6,2,2,'En proceso','2026-11-07 17:00:00','Trabajo iniciado en Essilor Veracruz.'),(7,2,2,'Recibido en óptica','2026-11-14 13:00:00','Recibido de laboratorio externo, graduación verificada.'),(8,2,2,'Listo para entrega','2026-11-14 13:20:00','Se notificó al cliente vía WhatsApp.'),(9,3,3,'Registrado','2026-11-10 10:30:00','Se recibe armazón del cliente en buen estado.'),(10,3,3,'En proceso','2026-11-10 16:00:00','Tallado High Index 1.67 iniciado.'),(11,3,1,'Con incidencia','2026-11-16 11:45:00','Laboratorio reporta falla en tratamiento AR; se repite mica sin costo.'),(12,4,2,'Registrado','2026-11-12 14:00:00','Pedido liquidado al 100% desde mostrador.'),(13,4,5,'Terminado','2026-11-17 18:00:00','Montaje finalizado en taller central.'),(14,5,3,'Registrado','2026-11-14 11:20:00','Anticipo de $1,500.00 registrado.'),(15,5,3,'En proceso','2026-11-15 10:00:00','En tallado de oblea bifocal en Óptica Industrial del Golfo.'),(16,6,2,'Registrado','2026-11-16 16:10:00','Anticipo recibido. Pedido en espera de iniciar producción.'),(17,10,5,'En proceso','2026-11-27 17:25:21','Producción actualizada a: En proceso'),(18,11,5,'En proceso','2026-11-27 19:16:07','Producción actualizada a: En proceso'),(19,11,5,'Terminado','2026-11-27 19:17:20','Producción actualizada a: Terminado'),(20,8,5,'En proceso','2026-11-27 19:32:05','Producción actualizada a: En proceso'),(21,12,2,'Registrado','2026-11-26 11:30:00','Pedido registrado, sin anticipo.'),(22,12,2,'Cancelado','2026-11-26 15:45:00','Pedido cancelado: la clienta ya no lo quiere, prefiere esperar al Buen Fin.');
 /*!40000 ALTER TABLE `historial_pedido` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -453,7 +454,7 @@ CREATE TABLE `historial_reparacion` (
 
 LOCK TABLES `historial_reparacion` WRITE;
 /*!40000 ALTER TABLE `historial_reparacion` DISABLE KEYS */;
-INSERT INTO `historial_reparacion` VALUES (1,3,1,'Recibida','2026-11-27 20:13:41','Reparación recibida.'),(2,3,1,'En reparación','2026-11-27 20:14:16',NULL),(3,3,1,'Lista','2026-11-27 20:14:47',NULL),(4,3,1,'Entregada','2026-11-27 20:15:10','Cobrada en caja (venta #20, $180.00 Efectivo).'),(5,4,1,'Recibida','2026-11-27 20:15:38','Reparación recibida.'),(6,4,1,'No reparable','2026-11-27 20:16:28','por que no'),(7,5,1,'Recibida','2026-11-27 20:19:56','Reparación recibida.');
+INSERT INTO `historial_reparacion` VALUES (1,3,1,'Recibida','2026-11-27 20:13:41','Reparación recibida.'),(2,3,1,'En reparación','2026-11-27 20:14:16',NULL),(3,3,1,'Lista','2026-11-27 20:14:47',NULL),(4,3,1,'Entregada','2026-11-27 20:15:10','Cobrada en caja (venta #20, $180.00 Efectivo).'),(5,4,1,'Recibida','2026-11-27 20:15:38','Reparación recibida.'),(6,4,1,'No reparable','2026-11-27 20:16:28','No se puede reparar: el puente está fracturado en dos partes y no hay refacción del modelo.'),(7,5,1,'Recibida','2026-11-27 20:19:56','Reparación recibida.');
 /*!40000 ALTER TABLE `historial_reparacion` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -682,7 +683,7 @@ CREATE TABLE `pedido` (
   CONSTRAINT `fk_cotizacion_pedido` FOREIGN KEY (`idCotizacion`) REFERENCES `cotizacion` (`idCotizacion`),
   CONSTRAINT `fk_pedido_cliente` FOREIGN KEY (`idCliente`) REFERENCES `cliente` (`idCliente`),
   CONSTRAINT `fk_pedido_laboratorio` FOREIGN KEY (`idLaboratorio`) REFERENCES `laboratorio` (`idLaboratorio`)
-) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -691,7 +692,7 @@ CREATE TABLE `pedido` (
 
 LOCK TABLES `pedido` WRITE;
 /*!40000 ALTER TABLE `pedido` DISABLE KEYS */;
-INSERT INTO `pedido` VALUES (1,1,1,1,'2026-11-05','2026-11-10','2026-11-10 17:20:00',1,2300.00,0.00,'Entregado','2291457890'),(2,2,2,2,'2026-11-07','2026-11-15',NULL,1,2550.00,2550.00,'Listo para entrega','2292345612'),(3,3,3,2,'2026-11-10','2026-11-17',NULL,1,2000.00,1400.00,'Con incidencia','2298765432'),(4,4,4,1,'2026-11-12','2026-11-19',NULL,1,1800.00,0.00,'Entregado','2293456789'),(5,5,5,3,'2026-11-14','2026-11-20',NULL,1,1500.00,1250.00,'Recibido en óptica','2294567890'),(6,6,6,2,'2026-11-16','2026-11-24',NULL,1,3000.00,2850.00,'Registrado','2295678901'),(7,5,7,1,'2026-11-18','2026-11-25',NULL,0,NULL,4720.00,'Registrado','2294567890'),(8,1,8,1,'2026-11-24','2026-12-01',NULL,0,NULL,700.00,'En proceso','2291457890'),(9,8,9,1,'2026-11-27','2026-12-04',NULL,0,NULL,0.00,'Entregado','2297890123'),(10,5,10,1,'2026-11-27','2026-12-04',NULL,0,NULL,0.00,'Entregado','2294567890'),(11,3,11,1,'2026-11-27','2026-12-04',NULL,1,1700.00,1700.00,'Recibido en óptica','2298765432');
+INSERT INTO `pedido` VALUES (1,1,1,1,'2026-11-05','2026-11-10','2026-11-10 17:20:00',1,2300.00,0.00,'Entregado','2291457890'),(2,2,2,2,'2026-11-07','2026-11-15',NULL,1,2550.00,2550.00,'Listo para entrega','2292345612'),(3,3,3,2,'2026-11-10','2026-11-17',NULL,1,2000.00,1400.00,'Con incidencia','2298765432'),(4,4,4,1,'2026-11-12','2026-11-19','2026-11-19 17:30:00',1,1800.00,0.00,'Entregado','2293456789'),(5,5,5,3,'2026-11-14','2026-11-20',NULL,1,1500.00,1250.00,'Recibido en óptica','2294567890'),(6,6,6,2,'2026-11-16','2026-11-24',NULL,1,3000.00,2850.00,'Registrado','2295678901'),(7,5,7,1,'2026-11-18','2026-11-25',NULL,0,NULL,4720.00,'Registrado','2294567890'),(8,1,8,1,'2026-11-24','2026-12-01',NULL,0,NULL,700.00,'En proceso','2291457890'),(9,8,9,1,'2026-11-27','2026-12-04','2026-11-27 18:30:00',0,NULL,0.00,'Entregado','2297890123'),(10,5,10,1,'2026-11-27','2026-12-04','2026-11-27 19:00:00',0,NULL,0.00,'Entregado','2294567890'),(11,3,11,1,'2026-11-27','2026-12-04',NULL,1,1700.00,1700.00,'Recibido en óptica','2298765432'),(12,2,12,1,'2026-11-26','2026-12-03',NULL,0,NULL,3150.00,'Cancelado','2292345612');
 /*!40000 ALTER TABLE `pedido` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -834,7 +835,7 @@ CREATE TABLE `receta` (
 
 LOCK TABLES `receta` WRITE;
 /*!40000 ALTER TABLE `receta` DISABLE KEYS */;
-INSERT INTO `receta` VALUES (1,1,4,'64 mm','2026-11-05','2027-11-05',0,NULL,'-1.75','-0.50','180',NULL,'-2.00','-0.75','175',NULL,'18 mm','Monofocal',2,3),(2,2,4,'61 mm','2026-11-07','2027-11-07',0,NULL,'+1.25','-0.50','90','+1.75','+1.50','-0.25','85','+1.75','21 mm','Progresivo',3,4),(3,3,4,'65 mm','2026-11-10','2027-11-10',1,'Hospital Regional Alta Especialidad','-5.50','-1.25','10',NULL,'-6.00','-1.50','170',NULL,'19 mm','Monofocal',3,5),(4,4,4,'62 mm','2026-11-12','2027-11-12',0,NULL,'-0.75',NULL,NULL,NULL,'-1.00','-0.25','160',NULL,'17 mm','Monofocal',1,2),(5,5,4,'63 mm','2026-11-14','2027-11-14',0,NULL,'-2.50','-1.00','180','+1.50','-2.25','-1.25','180','+1.50','20 mm','Bifocal Flat-Top',2,3),(6,6,4,'60 mm','2026-11-16','2027-11-16',0,NULL,'-1.25','-0.50','95',NULL,'-1.25','-0.50','85',NULL,'18 mm','Monofocal',2,4),(7,8,1,'30','2026-11-18','2027-11-18',0,'Óptica (Interno)','2','2','2','2','2','2','2','2','30',NULL,3,5);
+INSERT INTO `receta` VALUES (1,1,4,'64 mm','2026-11-05','2027-11-05',0,NULL,'-1.75','-0.50','180',NULL,'-2.00','-0.75','175',NULL,'18 mm','Monofocal',2,3),(2,2,4,'61 mm','2026-11-07','2027-11-07',0,NULL,'+1.25','-0.50','90','+1.75','+1.50','-0.25','85','+1.75','21 mm','Progresivo',3,4),(3,3,4,'65 mm','2026-11-10','2027-11-10',1,'Hospital Regional Alta Especialidad','-5.50','-1.25','10',NULL,'-6.00','-1.50','170',NULL,'19 mm','Monofocal',3,5),(4,4,4,'62 mm','2026-11-12','2027-11-12',0,NULL,'-0.75',NULL,NULL,NULL,'-1.00','-0.25','160',NULL,'17 mm','Monofocal',1,2),(5,5,4,'63 mm','2026-11-14','2027-11-14',0,NULL,'-2.50','-1.00','180','+1.50','-2.25','-1.25','180','+1.50','20 mm','Bifocal Flat-Top',2,3),(6,6,4,'60 mm','2026-11-16','2027-11-16',0,NULL,'-1.25','-0.50','95',NULL,'-1.25','-0.50','85',NULL,'18 mm','Monofocal',2,4),(7,8,4,'62 mm','2026-11-18','2027-11-18',0,'Óptica (Interno)','-1.50','-0.50','180',NULL,'-1.75','-0.25','170',NULL,'18 mm','Monofocal',3,5);
 /*!40000 ALTER TABLE `receta` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -873,7 +874,7 @@ CREATE TABLE `reparacion` (
 
 LOCK TABLES `reparacion` WRITE;
 /*!40000 ALTER TABLE `reparacion` DISABLE KEYS */;
-INSERT INTO `reparacion` VALUES (1,3,2,'2026-11-12','2026-11-14','Armazón metálico dorado marca Carrera','Soldadura de puente nasal fracturado',180.00,'Micas rayadas por uso previo, sin plaquetas',1,'Entregada',NULL,NULL),(2,7,3,'2026-11-17','2026-11-19','Armazón de acetato negro Hugo Boss','Cambio de tornillos y ajuste de varillas',80.00,'Buen estado general, varilla derecha suelta',NULL,'Recibida',NULL,NULL),(3,1,1,'2026-11-27','2026-11-27','Armazon negro','Soldadura de puente',180.00,'armazon roto',1,'Entregada','2291457890','2026-12-04'),(4,8,1,'2026-11-27',NULL,'sbcosq','Soldadura de puente',180.00,'ocsqpo',NULL,'No reparable','2297890123','2026-12-04'),(5,8,1,'2026-11-27',NULL,'dwq','Cambio de tornillos',40.00,'wq',NULL,'Recibida','2297890123','2026-12-04');
+INSERT INTO `reparacion` VALUES (1,3,2,'2026-11-12','2026-11-14','Armazón metálico dorado marca Carrera','Soldadura de puente nasal fracturado',180.00,'Micas rayadas por uso previo, sin plaquetas',1,'Entregada',NULL,NULL),(2,7,3,'2026-11-17','2026-11-19','Armazón de acetato negro Hugo Boss','Cambio de tornillos y ajuste de varillas',80.00,'Buen estado general, varilla derecha suelta',NULL,'Recibida',NULL,NULL),(3,1,1,'2026-11-27','2026-11-27','Armazón negro mate marca Ray-Ban','Soldadura de puente nasal',180.00,'Puente fracturado por caída, varilla izquierda floja',1,'Entregada','2291457890',NULL),(4,8,1,'2026-11-27',NULL,'Armazón de acetato carey marca Vogue','Soldadura de puente nasal',180.00,'Puente fracturado en dos partes, sin refacción del modelo',NULL,'No reparable','2297890123',NULL),(5,8,1,'2026-11-27',NULL,'Armazón metálico dorado marca Carrera','Cambio de tornillos y ajuste de varillas',40.00,'Tornillo de bisagra barrido, varilla derecha suelta',NULL,'Recibida','2297890123','2026-12-04');
 /*!40000 ALTER TABLE `reparacion` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -975,7 +976,7 @@ CREATE TABLE `venta` (
 
 LOCK TABLES `venta` WRITE;
 /*!40000 ALTER TABLE `venta` DISABLE KEYS */;
-INSERT INTO `venta` VALUES (1,1,NULL,4,2,6,'2026-11-17','Efectivo',180.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(2,1,NULL,6,2,7,'2026-11-17','Efectivo',340.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(3,1,NULL,1,2,4,'2026-11-17','Tarjeta',3500.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(4,2,NULL,2,2,8,'2026-11-18','Efectivo',120.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(5,2,NULL,5,3,5,'2026-11-18','Transferencia',890.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(6,2,NULL,5,2,4,'2026-11-18','Efectivo',3500.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(7,2,NULL,2,2,1,'2026-11-18','Efectivo',11300.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(8,3,NULL,5,2,1,'2026-11-18','Efectivo',5650.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(9,3,NULL,1,1,1,'2026-11-24','Efectivo',3200.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(10,3,NULL,1,1,2,'2026-11-24','Efectivo',2450.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(11,3,NULL,1,1,3,'2026-11-24','Efectivo',1100.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(12,3,NULL,1,1,4,'2026-11-24','Efectivo',3500.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(13,3,NULL,1,1,5,'2026-11-24','Efectivo',890.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(14,3,NULL,1,1,6,'2026-11-24','Efectivo',220.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(15,3,NULL,1,1,7,'2026-11-24','Efectivo',340.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(16,3,NULL,1,1,8,'2026-11-24','Efectivo',120.00,'0',0,1.00,0.00,NULL,0,NULL,NULL,NULL,0),(17,3,9,8,1,9,'2026-11-27','Efectivo',3270.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(18,3,10,5,1,9,'2026-11-27','Tarjeta',1400.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(19,3,11,3,1,10,'2026-11-27','Efectivo',1700.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(20,3,NULL,1,1,11,'2026-11-27','Efectivo',180.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0);
+INSERT INTO `venta` VALUES (1,1,NULL,4,2,6,'2026-11-17','Efectivo',220.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(2,1,NULL,6,2,7,'2026-11-17','Efectivo',340.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(3,1,NULL,1,2,4,'2026-11-17','Tarjeta',3500.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(4,2,NULL,2,2,8,'2026-11-18','Efectivo',120.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(5,2,NULL,5,3,5,'2026-11-18','Transferencia',890.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(6,2,NULL,5,2,4,'2026-11-18','Efectivo',3500.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(7,2,NULL,2,2,1,'2026-11-18','Efectivo',7590.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(8,3,NULL,5,2,1,'2026-11-18','Efectivo',4310.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(9,3,NULL,1,1,1,'2026-11-24','Efectivo',3200.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(10,3,NULL,1,1,2,'2026-11-24','Efectivo',2450.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(11,3,NULL,1,1,3,'2026-11-24','Efectivo',1100.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(12,3,NULL,1,1,4,'2026-11-24','Efectivo',3500.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(13,3,NULL,1,1,5,'2026-11-24','Efectivo',890.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(14,3,NULL,1,1,6,'2026-11-24','Efectivo',220.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(15,3,NULL,1,1,7,'2026-11-24','Efectivo',340.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(16,3,NULL,1,1,8,'2026-11-24','Efectivo',120.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(17,3,9,8,1,9,'2026-11-27','Efectivo',3270.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(18,3,10,5,1,9,'2026-11-27','Tarjeta',1400.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(19,3,11,3,1,10,'2026-11-27','Efectivo',1700.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(20,3,NULL,1,1,11,'2026-11-27','Efectivo',180.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0);
 /*!40000 ALTER TABLE `venta` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
@@ -988,4 +989,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-27 20:21:07
+-- Dump completed on 2026-11-28 21:45:48

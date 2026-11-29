@@ -26,7 +26,7 @@
                             }
 
                             <!-- Registrar Incidencia (mientras el pedido está en el laboratorio) -->
-                            @if (p.Estado == "Enviado a laboratorio" || p.Estado == "En proceso" || p.Estado == "Terminado")
+                            @if (p.Estado == "En proceso" || p.Estado == "Terminado")
                             {
                                 <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="collapse"
                                         data-bs-target="#formIncidencia_@p.FolioPedido">
@@ -67,6 +67,14 @@
                             else
                             {
                                 <span class="text-muted small">🔒 La entrega se habilita cuando el pedido esté "Listo para entrega" (estado actual: @p.Estado).</span>
+                            }
+
+                            <!-- Cancelar pedido (cualquier estado salvo Entregado/Cancelado). -->
+                            @if (p.Estado != "Entregado" && p.Estado != "Cancelado")
+                            {
+                                <button type="button" class="btn btn-outline-danger btn-sm" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#modalCancelar_@p.FolioPedido">
+                                    ❌ Cancelar pedido
+                                </button>
                             }
                         </div>
 
@@ -122,4 +130,28 @@
                     </div>
                 </div>
             </div>
+
+    <!-- Modal: cancelar pedido (pide el motivo). Va fuera del modal de
+         historial para no anidar modales. -->
+    <div class="modal fade" id="modalCancelar_@p.FolioPedido" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="post" asp-page-handler="Cancelar" asp-route-id="@p.FolioPedido">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold">Cancelar pedido #@p.FolioPedido</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-muted small">El pedido dejará de aparecer en el tablero. Si el cliente dejó anticipo, ese cobro queda registrado como venta y no se devuelve automáticamente.</p>
+                        <label class="form-label small fw-bold">Motivo de la cancelación *</label>
+                        <textarea name="motivoCancelacion" class="form-control" rows="2" required placeholder="Ej. el cliente ya no lo quiere, se equivocó la graduación..."></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Volver</button>
+                        <button type="submit" class="btn btn-danger">Cancelar pedido</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
         }

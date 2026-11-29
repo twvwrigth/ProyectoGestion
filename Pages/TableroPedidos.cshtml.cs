@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
+using System.Security.Claims;
 
 namespace Proyecto.Pages
 {
@@ -127,8 +128,8 @@ namespace Proyecto.Pages
             if (pedido == null) return NotFound();
 
             // Corrección: la incidencia solo se reporta mientras el pedido
-            // está en el laboratorio (Enviado / En proceso / Terminado).
-            if (pedido.Estado != "Enviado a laboratorio" && pedido.Estado != "En proceso" && pedido.Estado != "Terminado")
+            // está en el laboratorio (En proceso / Terminado).
+            if (pedido.Estado != "En proceso" && pedido.Estado != "Terminado")
             {
                 TempData["ErrorEntrega"] = $"No se puede registrar incidencia en el pedido #{pedido.FolioPedido} porque está en '{pedido.Estado}'.";
                 return RedirectToPage();
@@ -183,9 +184,45 @@ namespace Proyecto.Pages
             }
 
             pedido.Estado = "Entregado";
+            pedido.FechaEntregaReal = DateTime.Now;
             await _context.SaveChangesAsync();
 
             TempData["MensajePedido"] = $"¡Pedido #{pedido.FolioPedido} entregado con éxito al cliente!";
+            return RedirectToPage();
+        }
+
+        // 4. CANCELAR PEDIDO (cualquier estado salvo Entregado/Cancelado).
+        // El anticipo ya cobrado queda registrado como venta y no se
+        // devuelve automáticamente: si el cliente lo reclama, la
+        // devolución se registra aparte en Devoluciones.
+        public async Task<IActionResult> OnPostCancelarAsync(int id, string motivoCancelacion)
+        {
+            var pedido = await _context.Pedidos.FindAsync(id);
+            if (pedido == null) return NotFound();
+
+            if (pedido.Estado == "Entregado" || pedido.Estado == "Cancelado")
+            {
+                TempData["ErrorEntrega"] = $"El pedido #{pedido.FolioPedido} no se puede cancelar porque está en '{pedido.Estado}'.";
+                return RedirectToPage();
+            }
+            if (string.IsNullOrWhiteSpace(motivoCancelacion))
+            {
+                TempData["ErrorEntrega"] = "Escribe el motivo de la cancelación.";
+                return RedirectToPage();
+            }
+
+            pedido.Estado = "Cancelado";
+            _context.HistorialPedido.Add(new HistorialPedido
+            {
+                FolioPedido = id,
+                IdEmpleado = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!),
+                Estado = "Cancelado",
+                FechaCambio = DateTime.Now,
+                Comentario = $"Pedido cancelado: {motivoCancelacion.Trim()}"
+            });
+            await _context.SaveChangesAsync();
+
+            TempData["MensajePedido"] = $"Pedido #{pedido.FolioPedido} cancelado.";
             return RedirectToPage();
         }
     }
