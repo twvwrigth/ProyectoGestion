@@ -1,73 +1,103 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
-using Proyecto.Services;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+// BIT-01: Encargado y Vendedor pueden consultarla (como el original).
+[Authorize(Roles = "Encargado,Vendedor")]
+public class BitacoraModel : PageModel
 {
-    // HU-03: consulta de la bitácora de autorizaciones con filtros por
-    // tipo de acción, estado (Aprobada/Rechazada) y rango de fechas.
-    // Solo Encargado y Vendedor pueden consultarla.
-    [Authorize(Roles = "Encargado,Vendedor")]
-    public class BitacoraModel : PageModel
+    private readonly MiApplicationDbContext _context;
+
+    public BitacoraModel(MiApplicationDbContext context)
     {
-        private readonly MiApplicationDbContext _context;
+        _context = context;
+    }
 
-        public BitacoraModel(MiApplicationDbContext context)
+    public List<Bitacora> Registros { get; set; } = new();
+
+    // BIT-03: las 9 acciones sensibles de HU-03.
+    public List<string> TiposAccion { get; set; } = new()
+    {
+        "RetiroEfectivo",
+        "CorteConDiferencia",
+        "CancelacionVenta",
+        "Devolucion",
+        "Descuento",
+        "PrecioVenta",
+        "CambioFormaPago",
+        "AjusteInventario",
+        "BajaProducto"
+    };
+
+    [BindProperty(SupportsGet = true)] public string? Buscar { get; set; }
+    [BindProperty(SupportsGet = true)] public DateOnly? FechaDesde { get; set; }
+    [BindProperty(SupportsGet = true)] public DateOnly? FechaHasta { get; set; }
+    [BindProperty(SupportsGet = true)] public string? TipoAccion { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Estado { get; set; }
+
+    public async Task OnGetAsync()
+    {
+        var query = _context.Bitacoras
+            .AsNoTracking()
+            .Include(b => b.IdEmpleadoNavigation)
+            .Include(b => b.IdEncargadoNavigation)
+            .AsQueryable();
+
+        // BIT-02: el Vendedor solo ve sus propios registros.
+        if (!User.IsInRole("Encargado"))
         {
-            _context = context;
+            if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int idEmpleadoActual))
+                query = query.Where(b => b.IdEmpleado == idEmpleadoActual);
+            else
+                query = query.Where(b => false);
         }
 
-        public List<Bitacora> Registros { get; set; } = new();
-        public List<string> TiposAccion { get; set; } = new();
-        public string? TipoAccionFiltro { get; set; }
-        public string? EstadoFiltro { get; set; }
-        public DateOnly? DesdeFiltro { get; set; }
-        public DateOnly? HastaFiltro { get; set; }
-
-        public async Task OnGetAsync(string? tipoAccion, string? estado, DateOnly? desde, DateOnly? hasta)
+        // BIT-03: filtro por tipo de acción. Se usa Contains (no ==)
+        // porque el staging registra las resoluciones con prefijo
+        // ("Aprobación: CancelacionVenta", "Rechazo: ..."), no el tipo pelado.
+        if (!string.IsNullOrWhiteSpace(TipoAccion))
         {
-            TipoAccionFiltro = tipoAccion;
-            EstadoFiltro = estado;
-            DesdeFiltro = desde;
-            HastaFiltro = hasta;
-
-            TiposAccion = new List<string>
-            {
-                AutorizacionService.Acciones.RetiroEfectivo,
-                AutorizacionService.Acciones.CorteConDiferencia,
-                AutorizacionService.Acciones.CancelacionVenta,
-                AutorizacionService.Acciones.Devolucion,
-                AutorizacionService.Acciones.Descuento,
-                AutorizacionService.Acciones.PrecioVenta,
-                AutorizacionService.Acciones.CambioFormaPago,
-                AutorizacionService.Acciones.AjusteInventario,
-                AutorizacionService.Acciones.BajaProducto
-            };
-
-            var q = _context.Bitacoras
-                .Include(b => b.IdEmpleadoNavigation)
-                .Include(b => b.IdEncargadoNavigation)
-                .AsQueryable();
-
-            if (!User.IsInRole("Encargado"))
-            {
-                int idEmpleadoActual = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-                q = q.Where(b => b.IdEmpleado == idEmpleadoActual);
-            }
-
-            if (!string.IsNullOrEmpty(tipoAccion))
-                q = q.Where(b => b.TipoAccion == tipoAccion);
-            if (!string.IsNullOrEmpty(estado))
-                q = q.Where(b => b.Estado == estado);
-            if (desde.HasValue)
-                q = q.Where(b => b.FechaReporte >= desde.Value);
-            if (hasta.HasValue)
-                q = q.Where(b => b.FechaReporte <= hasta.Value);
-
-            Registros = await q.OrderByDescending(b => b.FechaReporte).ThenByDescending(b => b.FechaHora).Take(200).ToListAsync();
+            query = query.Where(b => b.TipoAccion != null && b.TipoAccion.Contains(TipoAccion));
         }
+
+        // BIT-04: filtro por estado (Aprobada / Rechazada).
+        if (!string.IsNullOrWhiteSpace(Estado))
+        {
+            query = query.Where(b => b.Estado == Estado);
+        }
+
+        if (FechaDesde.HasValue)
+        {
+            query = query.Where(b => b.FechaReporte >= FechaDesde.Value);
+        }
+
+        if (FechaHasta.HasValue)
+        {
+            query = query.Where(b => b.FechaReporte <= FechaHasta.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(Buscar))
+        {
+            string b = Buscar.Trim().ToLower();
+            query = query.Where(x => (x.TipoAccion != null && x.TipoAccion.ToLower().Contains(b))
+                                  || (x.FolioReferencia != null && x.FolioReferencia.ToLower().Contains(b))
+                                  || (x.CambioRealizado != null && x.CambioRealizado.ToLower().Contains(b))
+                                  || (x.Motivo != null && x.Motivo.ToLower().Contains(b))
+                                  || x.IdEmpleadoNavigation.Nombre.ToLower().Contains(b));
+        }
+
+        Registros = await query
+            .OrderByDescending(b => b.IdReporte)
+            .Take(200)
+            .ToListAsync();
     }
 }

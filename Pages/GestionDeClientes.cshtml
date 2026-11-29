@@ -21,10 +21,10 @@
             <!-- Buscador -->
             <form method="get" class="mb-4">
                 <div class="input-group">
-                    <input type="text" asp-for="TerminoBusqueda" class="form-control"
+                    <input type="text" asp-for="Buscar" class="form-control"
                            placeholder="Buscar por nombre, teléfono o id..." />
                     <button class="btn btn-outline-secondary" type="submit">🔍 Buscar</button>
-                    @if (!string.IsNullOrEmpty(Model.TerminoBusqueda))
+                    @if (!string.IsNullOrEmpty(Model.Buscar))
                     {
                         <a asp-page="./GestionDeClientes" class="btn btn-outline-danger">✖ Limpiar</a>
                     }
@@ -39,20 +39,22 @@
                             <th scope="col">Nombre del Cliente</th>
                             <th scope="col">Teléfono</th>
                             <th scope="col">Aviso de Privacidad</th>
+                            <th scope="col" class="text-center">Recetas</th>
+                            <th scope="col" class="text-center">Pedidos</th>
                             <th scope="col" class="text-end pe-3" style="min-width: 180px;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @if (Model.Clientes != null && Model.Clientes.Any())
+                        @if (Model.ClientesList != null && Model.ClientesList.Any())
                         {
-                            @foreach (var cliente in Model.Clientes)
+                            @foreach (var cliente in Model.ClientesList)
                             {
                                 <tr>
                                     <td class="ps-3 fw-medium">CLI-@cliente.IdCliente.ToString("D6")</td>
                                     <td class="fw-medium">@cliente.Nombre</td>
                                     <td>@(string.IsNullOrEmpty(cliente.Telefono) ? "Sin teléfono" : cliente.Telefono)</td>
                                     <td>
-                                        @if (cliente.AvisoPrivacidad == true || cliente.AvisoPrivacidad?.ToString() == "1")
+                                        @if (cliente.AvisoPrivacidad == true)
                                         {
                                             <span class="badge bg-success-subtle text-success">Firmado</span>
                                         }
@@ -61,13 +63,15 @@
                                             <span class="badge bg-warning-subtle text-warning">Pendiente</span>
                                         }
                                     </td>
+                                    <td class="text-center small">@cliente.Receta.Count</td>
+                                    <td class="text-center small">@cliente.Pedidos.Count</td>
                                     <td class="text-end pe-3">
                                         <div class="d-inline-flex gap-1 justify-content-end">
                                             <button type="button" class="btn btn-sm btn-outline-secondary btn-editar"
                                                     data-bs-toggle="modal" data-bs-target="#modalEditarCliente"
                                                     data-id="@cliente.IdCliente" data-nombre="@cliente.Nombre"
-                                                    data-telefono="@cliente.Telefono"
-                                                    data-privacidad="@(cliente.AvisoPrivacidad == true || cliente.AvisoPrivacidad?.ToString() == "1" ? "true" : "false")">
+                                                    data-tel="@(cliente.Telefono ?? "")"
+                                                    data-aviso="@(cliente.AvisoPrivacidad == true ? "true" : "false")">
                                                 Editar
                                             </button>
                                             <a asp-page="/Clientes/Detalle" asp-route-id="@cliente.IdCliente"
@@ -82,9 +86,9 @@
                         else
                         {
                             <tr>
-                                <td colspan="5" class="text-center py-4 text-muted">
+                                <td colspan="7" class="text-center py-4 text-muted">
                                     No se encontraron clientes.
-                                    @(string.IsNullOrEmpty(Model.TerminoBusqueda) ? "Registra el primer cliente." : "Intenta con otro término de búsqueda.")
+                                    @(string.IsNullOrEmpty(Model.Buscar) ? "Registra el primer cliente." : "Intenta con otro término de búsqueda.")
                                 </td>
                             </tr>
                         }
@@ -104,13 +108,10 @@
         if (modalEditarCliente) {
             modalEditarCliente.addEventListener('show.bs.modal', function (event) {
                 const btn = event.relatedTarget;
-                modalEditarCliente.querySelector('#editIdCliente').value = btn.getAttribute('data-id');
-                modalEditarCliente.querySelector('#editNombreCliente').value = btn.getAttribute('data-nombre');
-                modalEditarCliente.querySelector('#editTelCliente').value = btn.getAttribute('data-telefono');
-                
-                // Marcar o desmarcar checkbox de privacidad
-                const privacidad = btn.getAttribute('data-privacidad');
-                modalEditarCliente.querySelector('#editAvisoPrivacidad').checked = (privacidad === "true");
+                document.getElementById('editCliId').value = btn.getAttribute('data-id');
+                document.getElementById('editCliNombre').value = btn.getAttribute('data-nombre');
+                document.getElementById('editCliTel').value = btn.getAttribute('data-tel');
+                document.getElementById('editCliAviso').checked = btn.getAttribute('data-aviso') === 'true';
             });
         }
     </script>

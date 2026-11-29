@@ -296,7 +296,7 @@ public partial class MiApplicationDbContext : DbContext
                 .HasDefaultValueSql("'1'")
                 .HasColumnName("activo");
             entity.Property(e => e.Contrasena)
-                .HasMaxLength(40)
+                .HasMaxLength(255)
                 .HasColumnName("contrasena");
             entity.Property(e => e.IdLaboratorio).HasColumnName("idLaboratorio");
             entity.Property(e => e.IdRol).HasColumnName("idRol");

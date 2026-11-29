@@ -10,34 +10,39 @@
 
     <!-- Filtros -->
     <form method="get" class="row g-2 mb-3">
-        <div class="col-md-3">
+        <div class="col-md-2">
             <label class="form-label small fw-semibold">Tipo de acción</label>
-            <select name="tipoAccion" class="form-select">
+            <select asp-for="TipoAccion" class="form-select">
                 <option value="">Todos</option>
                 @foreach (var t in Model.TiposAccion)
                 {
-                    <option value="@t" selected="@(Model.TipoAccionFiltro == t ? "selected" : null)">@t</option>
+                    <option value="@t">@t</option>
                 }
             </select>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-2">
             <label class="form-label small fw-semibold">Estado</label>
-            <select name="estado" class="form-select">
+            <select asp-for="Estado" class="form-select">
                 <option value="">Todos</option>
-                <option value="Aprobada" selected="@(Model.EstadoFiltro == "Aprobada" ? "selected" : null)">Aprobada</option>
-                <option value="Rechazada" selected="@(Model.EstadoFiltro == "Rechazada" ? "selected" : null)">Rechazada</option>
+                <option value="Aprobada">Aprobada</option>
+                <option value="Rechazada">Rechazada</option>
             </select>
         </div>
         <div class="col-md-2">
             <label class="form-label small fw-semibold">Desde</label>
-            <input type="date" name="desde" class="form-control" value="@(Model.DesdeFiltro?.ToString("yyyy-MM-dd"))" />
+            <input type="date" asp-for="FechaDesde" class="form-control" />
         </div>
         <div class="col-md-2">
             <label class="form-label small fw-semibold">Hasta</label>
-            <input type="date" name="hasta" class="form-control" value="@(Model.HastaFiltro?.ToString("yyyy-MM-dd"))" />
+            <input type="date" asp-for="FechaHasta" class="form-control" />
         </div>
-        <div class="col-md-2 d-flex align-items-end">
-            <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-funnel me-1"></i>Filtrar</button>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold">Buscar acción, folio, empleado o detalle</label>
+            <input type="search" asp-for="Buscar" class="form-control" placeholder="Buscar..." />
+        </div>
+        <div class="col-md-2 d-flex align-items-end gap-2">
+            <button type="submit" class="btn btn-outline-primary flex-fill"><i class="bi bi-funnel me-1"></i>Filtrar</button>
+            <a asp-page="/Bitacora" class="btn btn-outline-secondary flex-fill">Limpiar</a>
         </div>
     </form>
 
@@ -63,20 +68,24 @@
                         <tr>
                             <td class="fw-bold">@r.IdReporte</td>
                             <td>@((r.FechaHora ?? r.FechaReporte.ToDateTime(TimeOnly.MinValue)).ToString("dd/MM/yyyy HH:mm"))</td>
-                            <td>@r.TipoAccion</td>
+                            <td>@(r.TipoAccion ?? "Evento")</td>
                             <td>
                                 @if (r.Estado == "Aprobada")
                                 {
                                     <span class="badge bg-success">Aprobada</span>
                                 }
-                                else
+                                else if (r.Estado == "Rechazada")
                                 {
                                     <span class="badge bg-danger">Rechazada</span>
                                 }
+                                else
+                                {
+                                    <span class="badge bg-secondary">@(r.Estado ?? "—")</span>
+                                }
                             </td>
                             <td>@(r.FolioReferencia ?? "-")</td>
-                            <td>@r.Motivo</td>
-                            <td>@r.CambioRealizado</td>
+                            <td>@(r.Motivo ?? "-")</td>
+                            <td>@(r.CambioRealizado ?? "-")</td>
                             <td>@(r.IdEmpleadoNavigation?.Nombre ?? "-")</td>
                             <td>@(r.IdEncargadoNavigation?.Nombre ?? "-")</td>
                         </tr>

@@ -1,136 +1,157 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+[Authorize(Roles = "Encargado,Vendedor,Optometrista")]
+public class listaEsperaModel : PageModel
 {
-    [Authorize(Roles = "Encargado,Vendedor,Optometrista")]
-    public class ListaEsperaModel : PageModel
-    {
-        private readonly MiApplicationDbContext _context;
+    private readonly MiApplicationDbContext _context;
 
-        public ListaEsperaModel(MiApplicationDbContext context)
+    public listaEsperaModel(MiApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    public List<ListaEspera> TurnosPendientes { get; set; } = new();
+    public List<ListaEspera> TurnosAtendidosHoy { get; set; } = new();
+    public List<Cliente> ClientesList { get; set; } = new();
+
+    [BindProperty] public int IdClienteExistente { get; set; }
+    [BindProperty] public string? NuevoNombreCliente { get; set; }
+    [BindProperty] public string? NuevoTelefonoCliente { get; set; }
+    [BindProperty] public bool AvisoPrivacidad { get; set; }
+
+    public async Task OnGetAsync()
+    {
+        var inicioDia = DateTime.Today;
+        var finDia = inicioDia.AddDays(1);
+
+        TurnosPendientes = await _context.ListaEsperas
+            .AsNoTracking()
+            .Include(l => l.IdClienteNavigation)
+            .Where(l => l.ClienteAtendido != true)
+            .OrderBy(l => l.HoraLlegada)
+            .ToListAsync();
+
+        TurnosAtendidosHoy = await _context.ListaEsperas
+            .AsNoTracking()
+            .Include(l => l.IdClienteNavigation)
+            .Where(l => l.ClienteAtendido == true && l.HoraLlegada >= inicioDia && l.HoraLlegada < finDia)
+            .OrderByDescending(l => l.HoraLlegada)
+            .ToListAsync();
+
+        ClientesList = await _context.Clientes
+            .AsNoTracking()
+            .OrderBy(c => c.Nombre)
+            .ToListAsync();
+    }
+
+    public async Task<IActionResult> OnPostAgregarTurnoAsync()
+    {
+        int clienteId = IdClienteExistente;
+
+        // L3: verificar que el cliente seleccionado exista antes de agregar el turno.
+        if (clienteId > 0)
         {
-            _context = context;
+            bool existeCliente = await _context.Clientes.AnyAsync(c => c.IdCliente == clienteId);
+            if (!existeCliente)
+            {
+                TempData["ErrorMessage"] = "El paciente seleccionado no existe.";
+                return RedirectToPage();
+            }
         }
 
-        // Listas para ambas tablas
-        public List<ListaEspera> Turnos { get; set; } = new List<ListaEspera>();
-        public List<Cliente> ClientesRegistrados { get; set; } = new List<Cliente>();
-
-        [BindProperty]
-        public string NombreClienteNuevo { get; set; } = string.Empty;
-        [BindProperty(SupportsGet = true)]
-        public string BuscarCliente { get; set; }
-
-        public async Task OnGetAsync()
+        if (clienteId <= 0)
         {
-            // 1. Cargamos la fila actual de espera (se queda igual)
-            Turnos = await _context.ListaEsperas
-                .Include(l => l.IdClienteNavigation)
-                .Where(l => l.ClienteAtendido == false)
-                .OrderBy(l => l.HoraLlegada)
-                .ToListAsync();
-
-            // 2. Preparamos la consulta de clientes
-            var queryClientes = _context.Clientes.AsQueryable();
-
-            // 3. Aplicamos el filtro si el vendedor escribió algo
-            if (!string.IsNullOrEmpty(BuscarCliente))
+            if (string.IsNullOrWhiteSpace(NuevoNombreCliente))
             {
-                queryClientes = queryClientes.Where(c =>
-                    c.Nombre.Contains(BuscarCliente) ||
-                    (c.Telefono != null && c.Telefono.Contains(BuscarCliente)));
+                TempData["ErrorMessage"] = "Selecciona un paciente existente o captura el nombre del nuevo paciente.";
+                return RedirectToPage();
             }
 
-            // 4. Ejecutamos la consulta final
-            ClientesRegistrados = await queryClientes
-                .OrderBy(c => c.Nombre)
-                .ToListAsync();
-        }
-
-        // Método 1: Registrar tecleando el nombre (Panel de arriba)
-        public async Task<IActionResult> OnPostRegistrarAsync()
-        {
-            if (string.IsNullOrWhiteSpace(NombreClienteNuevo))
-                return RedirectToPage();
-
+            // L2: reutilizar al cliente existente si el nombre ya está registrado (sin duplicar).
+            var nombreNuevo = NuevoNombreCliente.Trim();
             var clienteExistente = await _context.Clientes
-                .FirstOrDefaultAsync(c => c.Nombre.ToLower() == NombreClienteNuevo.ToLower());
-
-            int idDelCliente;
-
+                .FirstOrDefaultAsync(c => c.Nombre.ToLower() == nombreNuevo.ToLower());
             if (clienteExistente != null)
             {
-                idDelCliente = clienteExistente.IdCliente;
+                clienteId = clienteExistente.IdCliente;
             }
             else
             {
-                var nuevoCliente = new Cliente { Nombre = NombreClienteNuevo, AvisoPrivacidad = false };
+                var nuevoCliente = new Cliente
+                {
+                    Nombre = nombreNuevo,
+                    Telefono = string.IsNullOrWhiteSpace(NuevoTelefonoCliente) ? null : NuevoTelefonoCliente.Trim(),
+                    AvisoPrivacidad = AvisoPrivacidad
+                };
                 _context.Clientes.Add(nuevoCliente);
                 await _context.SaveChangesAsync();
-                idDelCliente = nuevoCliente.IdCliente;
+                clienteId = nuevoCliente.IdCliente;
             }
-
-            return await AgregarTurno(idDelCliente, NombreClienteNuevo);
         }
 
-        // Método 2: Agregar directamente desde la tabla de clientes existentes (Botón directo)
-        public async Task<IActionResult> OnPostAgregarExistenteAsync(int idCliente)
+        bool yaEnEspera = await _context.ListaEsperas.AnyAsync(l => l.IdCliente == clienteId && l.ClienteAtendido != true);
+        if (yaEnEspera)
         {
-            var cliente = await _context.Clientes.FindAsync(idCliente);
-            if (cliente != null)
-            {
-                return await AgregarTurno(cliente.IdCliente, cliente.Nombre);
-            }
+            TempData["ErrorMessage"] = "Este paciente ya se encuentra formado en la lista de espera.";
             return RedirectToPage();
         }
 
-        // Método interno para no repetir código al guardar el turno
-        private async Task<IActionResult> AgregarTurno(int idCliente, string nombre)
+        _context.ListaEsperas.Add(new ListaEspera
         {
-            // Opcional: Evitar que el vendedor meta a la misma persona dos veces por accidente
-            bool yaEnFila = await _context.ListaEsperas
-                .AnyAsync(l => l.IdCliente == idCliente && l.ClienteAtendido == false);
+            IdCliente = clienteId,
+            HoraLlegada = DateTime.Now,
+            ClienteAtendido = false
+        });
 
-            if (yaEnFila)
-            {
-                TempData["MensajeError"] = $"{nombre} ya se encuentra esperando en la fila.";
-                return RedirectToPage();
-            }
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = "Paciente registrado en la lista de espera.";
+        return RedirectToPage();
+    }
 
-            var nuevoTurno = new ListaEspera
-            {
-                IdCliente = idCliente,
-                HoraLlegada = DateTime.Now,
-                ClienteAtendido = false
-            };
+    public async Task<IActionResult> OnPostMarcarAtendidoAsync(int idLista)
+    {
+        // L4: solo Optometrista o Encargado pueden marcar un turno como atendido.
+        if (!User.IsInRole("Optometrista") && !User.IsInRole("Encargado"))
+        {
+            TempData["ErrorMessage"] = "Solo el optometrista o el encargado pueden marcar un turno como atendido.";
+            return RedirectToPage();
+        }
 
-            _context.ListaEsperas.Add(nuevoTurno);
+        var turno = await _context.ListaEsperas.FirstOrDefaultAsync(l => l.IdLista == idLista);
+        if (turno != null)
+        {
+            turno.ClienteAtendido = true;
+            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = $"Turno #{turno.IdLista} marcado como atendido.";
+        }
+        return RedirectToPage();
+    }
+
+    // L1: retirar de la fila a quien se va sin ser atendido (sin marcarlo falsamente como atendido).
+    public async Task<IActionResult> OnPostNoAtendidoAsync(int idLista)
+    {
+        var turno = await _context.ListaEsperas
+            .Include(l => l.IdClienteNavigation)
+            .FirstOrDefaultAsync(l => l.IdLista == idLista);
+
+        if (turno != null)
+        {
+            string nombre = turno.IdClienteNavigation?.Nombre ?? "El cliente";
+            _context.ListaEsperas.Remove(turno);
             await _context.SaveChangesAsync();
 
-            TempData["MensajeExito"] = $"{nombre} fue agregado a la lista de espera.";
-            return RedirectToPage();
+            TempData["SuccessMessage"] = $"El turno de {nombre} fue retirado (No atendido).";
         }
-
-        // Método para retirar a alguien que se va
-        public async Task<IActionResult> OnPostNoAtendidoAsync(int idLista)
-        {
-            var turno = await _context.ListaEsperas
-                .Include(l => l.IdClienteNavigation)
-                .FirstOrDefaultAsync(l => l.IdLista == idLista);
-
-            if (turno != null)
-            {
-                string nombre = turno.IdClienteNavigation?.Nombre ?? "El cliente";
-                _context.ListaEsperas.Remove(turno);
-                await _context.SaveChangesAsync();
-
-                TempData["MensajeError"] = $"El turno de {nombre} fue retirado (No atendido).";
-            }
-            return RedirectToPage();
-        }
+        return RedirectToPage();
     }
 }

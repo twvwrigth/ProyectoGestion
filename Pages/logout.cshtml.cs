@@ -2,16 +2,21 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+public class logoutModel : PageModel
 {
-    public class LogoutModel : PageModel
+    public async Task<IActionResult> OnGetAsync()
     {
-        public async Task<IActionResult> OnPostAsync()
-        {
-            // Destruye la cookie del usuario
-            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return RedirectToPage("/SesionCerrada");
-        }
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToPage("/SesionCerrada");
+    }
+
+    public async Task<IActionResult> OnPostAsync()
+    {
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return RedirectToPage("/SesionCerrada");
     }
 }

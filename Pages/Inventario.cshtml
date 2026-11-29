@@ -1,0 +1,165 @@
+@page
+@model Proyecto.Pages.InventarioModel
+@{
+    ViewData["Title"] = "Entradas y Ajustes de Inventario";
+}
+
+<div class="container-fluid py-4">
+    <div class="row g-4 mb-4">
+        <!-- Registrar Entrada de Mercancía -->
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">Registrar Entrada de Mercancía</h6>
+                </div>
+                <div class="card-body small">
+                    <form method="post" asp-page-handler="RegistrarEntrada">
+                        <div class="mb-3">
+                            <label asp-for="IdProductoEntrada" class="form-label fw-semibold">Producto *</label>
+                            <select asp-for="IdProductoEntrada" class="form-select form-select-sm" required>
+                                <option value="">-- Selecciona producto --</option>
+                                @foreach (var p in Model.ProductosActivos)
+                                {
+                                    <option value="@p.IdProducto">@p.Nombre (Actual: @(p.Existencia ?? 0))</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-4">
+                                <label asp-for="CantidadEntrada" class="form-label fw-semibold">Cantidad (+) *</label>
+                                <input asp-for="CantidadEntrada" type="number" min="1" value="1" class="form-control form-control-sm" required />
+                            </div>
+                            <div class="col-8">
+                                <label asp-for="ProveedorEntrada" class="form-label fw-semibold">Proveedor / Factura</label>
+                                <input asp-for="ProveedorEntrada" maxlength="100" class="form-control form-control-sm" />
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold">Sumar Existencia</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ajuste Físico / Merma -->
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">Ajuste Físico / Merma (Requiere Autorización)</h6>
+                </div>
+                <div class="card-body small">
+                    <form method="post" asp-page-handler="RegistrarAjuste">
+                        <div class="mb-2">
+                            <label asp-for="IdProductoAjuste" class="form-label fw-semibold">Producto *</label>
+                            <select asp-for="IdProductoAjuste" class="form-select form-select-sm" required>
+                                <option value="">-- Selecciona producto --</option>
+                                @foreach (var p in Model.ProductosActivos)
+                                {
+                                    <option value="@p.IdProducto">@p.Nombre (Sistema: @(p.Existencia ?? 0))</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label asp-for="TipoAjuste" class="form-label fw-semibold">Tipo *</label>
+                                <select asp-for="TipoAjuste" class="form-select form-select-sm">
+                                    <option value="ConteoFisico">Conteo Físico</option>
+                                    <option value="Merma">Merma / Daño</option>
+                                    <option value="Extravio">Extravío</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label asp-for="NuevaExistenciaReal" class="form-label fw-semibold">Existencia Física Real *</label>
+                                <input asp-for="NuevaExistenciaReal" type="number" min="0" class="form-control form-control-sm" required />
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label asp-for="MotivoAjuste" class="form-label fw-semibold">Motivo *</label>
+                            <input asp-for="MotivoAjuste" maxlength="255" class="form-control form-control-sm" required />
+                        </div>
+
+                        @if (!User.IsInRole("Encargado"))
+                        {
+                            <div class="p-2 bg-warning-subtle border rounded mb-2">
+                                <div class="row g-1 mb-1">
+                                    <div class="col-6">
+                                        <input asp-for="EncargadoUsuario" class="form-control form-control-sm" placeholder="Usuario Encargado" />
+                                    </div>
+                                    <div class="col-6">
+                                        <input asp-for="EncargadoContrasena" type="password" class="form-control form-control-sm" placeholder="Contraseña" />
+                                    </div>
+                                </div>
+                                <input asp-for="IdAutorizacionAprobada" type="number" class="form-control form-control-sm" placeholder="O Folio Autorización Aprobada" />
+                            </div>
+                        }
+
+                        <button type="submit" class="btn btn-danger btn-sm w-100 fw-semibold">Aplicar Ajuste de Inventario</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">Últimas Entradas de Mercancía</h6>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Fecha</th>
+                                <th>Producto</th>
+                                <th>Proveedor</th>
+                                <th class="text-end pe-3">Cantidad</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var e in Model.EntradasRecientes)
+                            {
+                                <tr>
+                                    <td class="ps-3 text-muted">@e.FechaEntrada.ToString("dd/MM/yyyy")</td>
+                                    <td>@e.IdProductoNavigation.Nombre</td>
+                                    <td class="text-muted">@(e.Proveedor ?? "—")</td>
+                                    <td class="text-end pe-3 fw-bold text-success">+@e.Cantidad</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">Historial de Ajustes Físicos</h6>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Fecha</th>
+                                <th>Producto</th>
+                                <th>Cambio</th>
+                                <th class="pe-3">Autorizó</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model.AjustesRecientes)
+                            {
+                                <tr>
+                                    <td class="ps-3 text-muted">@a.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>@a.IdProductoNavigation.Nombre</td>
+                                    <td>@a.CantidadAntes → <strong>@a.CantidadDespues</strong> (@a.TipoAjuste)</td>
+                                    <td class="pe-3">@(a.IdEncargadoAutorizaNavigation?.Nombre ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

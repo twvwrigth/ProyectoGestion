@@ -4,196 +4,245 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
 using Proyecto.Services;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+[Authorize(Roles = "Admin,Encargado,Vendedor,Cajero")]
+public class CorteModel : PageModel
 {
-    [Authorize(Roles = "Admin,Encargado,Vendedor,Cajero")]
-    public class CorteModel : PageModel
+    private readonly MiApplicationDbContext _context;
+    private readonly AutorizacionService _authService;
+
+    public CorteModel(MiApplicationDbContext context, AutorizacionService authService)
     {
-        private readonly MiApplicationDbContext _context;
-        private readonly AutorizacionService _autorizaciones;
+        _context = context;
+        _authService = authService;
+    }
 
-        public CorteModel(MiApplicationDbContext context, AutorizacionService autorizaciones)
+    public CajaTurno? CajaAbierta { get; set; }
+    public decimal VentasEfectivo { get; set; }
+    public decimal VentasTarjeta { get; set; }
+    public decimal VentasTransferencia { get; set; }
+    public decimal EntradasExtra { get; set; }
+    public decimal SalidasExtra { get; set; }
+    public decimal EfectivoEsperado { get; set; }
+
+    [BindProperty] public decimal EfectivoContado { get; set; }
+    [BindProperty] public string? ComentarioDiferencia { get; set; }
+
+    // HU-03: autorización del encargado cuando el corte tiene diferencia.
+    [BindProperty] public int? IdAutorizacion { get; set; }
+    [BindProperty] public string? UsuarioEncargado { get; set; }
+    [BindProperty] public string? ClaveEncargado { get; set; }
+
+    // Las cancelaciones y devoluciones NO son "movimientos extra": no se
+    // suman en SalidasExtra (su efecto ya está en el neto de las ventas).
+    // Se reconocen por el Motivo que les ponía el código que los creaba;
+    // las nuevas ya no crean MovimientoCaja (decisión 6a).
+    private static bool EsMovimientoDeReembolso(MovimientoCaja m) =>
+        (m.Motivo ?? "").StartsWith("Reembolso por") ||
+        (m.Motivo ?? "").StartsWith("Cancelación de venta") ||
+        (m.Motivo ?? "").StartsWith("Devolución de venta");
+
+    // Neto que una venta aporta al corte: total menos lo reembolsado.
+    // Una cancelada vale 0 (su cobro se revirtió completo) y una
+    // devuelta parcial aporta lo que quedó en caja.
+    private static decimal NetoVenta(Venta v, Dictionary<int, decimal> reembolsos)
+    {
+        decimal reembolsado = v.Estado == "Cancelada"
+            ? v.Total
+            : (reembolsos.TryGetValue(v.FolioVenta, out var r) ? r : 0m);
+        return Math.Max(0m, v.Total - reembolsado);
+    }
+
+    // Reparte el neto de cada venta activa entre Efectivo/Tarjeta/
+    // Transferencia según sus filas PagoVenta (un pago Combinado se
+    // reparte proporcionalmente). Sin filas PagoVenta, el neto cae en
+    // su FormaPago.
+    private static (decimal efectivo, decimal tarjeta, decimal transferencia) NetosPorFormaPago(
+        IEnumerable<Venta> ventas, Dictionary<int, decimal> reembolsos)
+    {
+        decimal efectivo = 0m, tarjeta = 0m, transferencia = 0m;
+        foreach (var v in ventas)
         {
-            _context = context;
-            _autorizaciones = autorizaciones;
+            decimal neto = NetoVenta(v, reembolsos);
+            if (neto <= 0m)
+                continue;
+
+            var pagos = v.Pagos ?? new List<PagoVenta>();
+            decimal totalPagos = pagos.Sum(p => p.Monto);
+            if (totalPagos > 0m)
+            {
+                foreach (var p in pagos)
+                {
+                    decimal parte = decimal.Round(neto * p.Monto / totalPagos, 2);
+                    if (p.FormaPago == "Efectivo") efectivo += parte;
+                    else if (p.FormaPago == "Tarjeta") tarjeta += parte;
+                    else if (p.FormaPago == "Transferencia") transferencia += parte;
+                }
+            }
+            else if (v.FormaPago == "Efectivo") efectivo += neto;
+            else if (v.FormaPago == "Tarjeta") tarjeta += neto;
+            else if (v.FormaPago == "Transferencia") transferencia += neto;
+        }
+        return (efectivo, tarjeta, transferencia);
+    }
+
+    public async Task<IActionResult> OnGetAsync()
+    {
+        if (!TryObtenerIdEmpleado(out int empleadoId))
+            return RedirectToPage("/login");
+
+        await CalcularTotalesTurnoAsync();
+
+        // COR-2: solo el dueño del turno o un Admin/Encargado puede ver
+        // el corte y cerrarlo. Sin caja abierta se muestra la alerta
+        // informativa de la vista (mejora v7 que se conserva).
+        if (CajaAbierta != null && CajaAbierta.IdEmpleado != empleadoId
+            && !User.IsInRole("Admin") && !User.IsInRole("Encargado"))
+            return RedirectToPage("/Index");
+
+        return Page();
+    }
+
+    private async Task CalcularTotalesTurnoAsync()
+    {
+        CajaAbierta = await _context.CajaTurno
+            .AsNoTracking()
+            .Include(c => c.IdEmpleadoNavigation)
+            .FirstOrDefaultAsync(c => c.Estado == "Abierta");
+
+        if (CajaAbierta == null)
+            return;
+
+        var ventas = await _context.Venta
+            .AsNoTracking()
+            .Include(v => v.Pagos)
+            .Where(v => v.IdCajaTurno == CajaAbierta.IdCajaTurno && v.Estado == "Activa")
+            .ToListAsync();
+
+        // Las ventas aportan su NETO por forma de pago: total menos lo
+        // reembolsado (una cancelada vale 0; una devuelta parcial aporta
+        // lo que quedó en caja). Así el corte cuadra aunque las
+        // devoluciones/cancelaciones ya no creen movimiento de salida.
+        var folios = ventas.Select(v => v.FolioVenta).ToList();
+        var reembolsos = await _context.Devoluciones
+            .AsNoTracking()
+            .Where(d => folios.Contains(d.FolioVenta))
+            .GroupBy(d => d.FolioVenta)
+            .ToDictionaryAsync(g => g.Key, g => g.Sum(d => d.Monto));
+
+        (VentasEfectivo, VentasTarjeta, VentasTransferencia) =
+            NetosPorFormaPago(ventas, reembolsos);
+
+        var movs = await _context.MovimientoCaja
+            .AsNoTracking()
+            .Where(m => m.IdCajaTurno == CajaAbierta.IdCajaTurno)
+            .ToListAsync();
+
+        EntradasExtra = movs.Where(m => m.Tipo == "Entrada").Sum(m => m.Monto);
+        SalidasExtra = movs
+            .Where(m => m.Tipo == "Salida" && !EsMovimientoDeReembolso(m))
+            .Sum(m => m.Monto);
+
+        EfectivoEsperado = decimal.Round(CajaAbierta.FondoInicial + VentasEfectivo + EntradasExtra - SalidasExtra, 2);
+    }
+
+    public async Task<IActionResult> OnPostCerrarCajaAsync()
+    {
+        if (!TryObtenerIdEmpleado(out int empleadoId))
+            return RedirectToPage("/login");
+
+        await CalcularTotalesTurnoAsync();
+        if (CajaAbierta == null)
+        {
+            TempData["ErrorMessage"] = "No hay caja abierta para cerrar.";
+            return RedirectToPage("/Index");
         }
 
-        public CajaTurno? CajaAbierta { get; set; }
-        public decimal TotalEntradas { get; set; }
-        public decimal TotalSalidas { get; set; }
-        
-        public decimal VentasEfectivo { get; set; }
-        public decimal VentasTarjeta { get; set; }
-        public decimal VentasTransferencia { get; set; }
-        
-        public decimal SaldoEsperado { get; set; }
+        // COR-2: solo el dueño del turno o un Admin/Encargado puede cerrarlo.
+        if (CajaAbierta.IdEmpleado != empleadoId
+            && !User.IsInRole("Admin") && !User.IsInRole("Encargado"))
+            return RedirectToPage("/Index");
 
-        // Las cancelaciones y devoluciones NO son "movimientos extra": no se
-        // listan en Movimientos Extra del Turno ni se suman en TotalSalidas
-        // (su efecto ya está en el neto de las ventas). Se reconocen por el
-        // Motivo que les ponía el código que los creaba; las nuevas ya no
-        // crean MovimientoCaja.
-        private static bool EsMovimientoDeReembolso(MovimientoCaja m) =>
-            (m.Motivo ?? "").StartsWith("Cancelación de venta") ||
-            (m.Motivo ?? "").StartsWith("Devolución de venta");
-
-        // Neto que una venta aporta al corte: total menos lo reembolsado.
-        // Una cancelada vale 0 (su cobro se revirtió completo) y una
-        // devuelta parcial aporta lo que quedó en caja.
-        private static decimal NetoVenta(Venta v, Dictionary<int, decimal> reembolsos)
+        if (EfectivoContado < 0m)
         {
-            decimal reembolsado = v.Estado == "Cancelada"
-                ? v.Total
-                : (reembolsos.TryGetValue(v.FolioVenta, out var r) ? r : 0m);
-            return v.Total - reembolsado;
-        }
-
-        [BindProperty]
-        public decimal EfectivoContado { get; set; }
-
-        [BindProperty]
-        public string? ComentarioDiferencia { get; set; }
-
-        // HU-03: autorización del encargado cuando el corte tiene diferencia.
-        [BindProperty]
-        public int? IdAutorizacion { get; set; }
-
-        [BindProperty]
-        public string? UsuarioEncargado { get; set; }
-
-        [BindProperty]
-        public string? ClaveEncargado { get; set; }
-
-        public async Task<IActionResult> OnGetAsync()
-        {
-            var empleadoId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            bool esAdmin = User.IsInRole("Admin") || User.IsInRole("Encargado");
-
-            // Buscar la caja abierta a nivel GLOBAL (sin importar quién la abrió)
-            CajaAbierta = await _context.CajaTurno
-                .Include(c => c.MovimientoCajas)
-                .Include(c => c.Ventas)
-                .FirstOrDefaultAsync(c => c.Estado == "Abierta");
-
-            // Si no hay caja, o si hay caja pero el usuario NO ES el dueño y TAMPOCO es admin, se bloquea y redirige
-            if (CajaAbierta == null || (CajaAbierta.IdEmpleado != empleadoId && !esAdmin)) 
-                return RedirectToPage("/Index");
-
-            TotalEntradas = CajaAbierta.MovimientoCajas.Where(m => m.Tipo == "Entrada").Sum(m => m.Monto);
-            // "Movimientos extra" son solo los manuales: cancelaciones y
-            // devoluciones no se suman aquí (su efecto ya está en el neto
-            // de las ventas).
-            TotalSalidas = CajaAbierta.MovimientoCajas.Where(m => m.Tipo == "Salida" && !EsMovimientoDeReembolso(m)).Sum(m => m.Monto);
-
-            // Las ventas aportan su NETO por forma de pago: total menos lo
-            // reembolsado (una cancelada vale 0; una devuelta parcial aporta
-            // lo que quedó en caja). Así el corte cuadra aunque las
-            // devoluciones/cancelaciones ya no creen movimiento de salida.
-            var folios = CajaAbierta.Ventas.Select(v => v.FolioVenta).ToList();
-            var reembolsos = await _context.Devoluciones
-                .Where(d => folios.Contains(d.FolioVenta))
-                .GroupBy(d => d.FolioVenta)
-                .ToDictionaryAsync(g => g.Key, g => g.Sum(d => d.Monto));
-            VentasEfectivo = CajaAbierta.Ventas.Where(v => v.FormaPago == "Efectivo").Sum(v => NetoVenta(v, reembolsos));
-            VentasTarjeta = CajaAbierta.Ventas.Where(v => v.FormaPago == "Tarjeta").Sum(v => NetoVenta(v, reembolsos));
-            VentasTransferencia = CajaAbierta.Ventas.Where(v => v.FormaPago == "Transferencia").Sum(v => NetoVenta(v, reembolsos));
-
-            SaldoEsperado = CajaAbierta.FondoInicial + TotalEntradas + VentasEfectivo - TotalSalidas;
-
+            TempData["ErrorMessage"] = "El efectivo contado no puede ser negativo.";
             return Page();
         }
 
-        public async Task<IActionResult> OnPostCerrarTurnoAsync()
+        decimal contado = decimal.Round(EfectivoContado, 2);
+        decimal diferencia = decimal.Round(contado - EfectivoEsperado, 2);
+
+        if (diferencia != 0m && string.IsNullOrWhiteSpace(ComentarioDiferencia))
         {
-            var empleadoId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            bool esAdmin = User.IsInRole("Admin") || User.IsInRole("Encargado");
+            TempData["ErrorMessage"] = $"Existe una diferencia de ${diferencia:0.00}. Es obligatorio escribir una observación.";
+            return Page();
+        }
 
-            // Buscar la caja abierta global
-            var caja = await _context.CajaTurno
-                .Include(c => c.MovimientoCajas)
-                .Include(c => c.Ventas)
-                .FirstOrDefaultAsync(c => c.Estado == "Abierta");
+        // COR-1 (HU-03): un corte CON diferencia (faltante o sobrante)
+        // exige autorización del Encargado, además del comentario. Un
+        // corte sin diferencia cierra como antes.
+        Services.ResultadoAutorizacion? resAuth = null;
+        if (diferencia != 0m)
+        {
+            var motivoDif = $"Corte con diferencia de ${diferencia:0.00} en caja #{CajaAbierta.IdCajaTurno}. " +
+                            $"Comentario: {ComentarioDiferencia}";
+            resAuth = await _authService.ValidarOConsumirAutorizacionAsync(
+                idEmpleadoSolicita: empleadoId,
+                esEncargadoActual: User.IsInRole("Encargado") || User.IsInRole("Admin"),
+                tipoAccion: "CorteConDiferencia",
+                folioReferencia: $"CAJA-{CajaAbierta.IdCajaTurno}",
+                motivo: ComentarioDiferencia!.Trim(),
+                detalle: motivoDif,
+                usuarioEncargado: UsuarioEncargado,
+                contrasenaEncargado: ClaveEncargado,
+                idAutorizacionPrevia: IdAutorizacion);
 
-            // Validación de seguridad para el cierre
-            if (caja == null || (caja.IdEmpleado != empleadoId && !esAdmin)) 
-                return RedirectToPage("/Index");
-
-            var entradas = caja.MovimientoCajas.Where(m => m.Tipo == "Entrada").Sum(m => m.Monto);
-            var salidas = caja.MovimientoCajas.Where(m => m.Tipo == "Salida" && !EsMovimientoDeReembolso(m)).Sum(m => m.Monto);
-            var foliosCierre = caja.Ventas.Select(v => v.FolioVenta).ToList();
-            var reembolsosCierre = await _context.Devoluciones
-                .Where(d => foliosCierre.Contains(d.FolioVenta))
-                .GroupBy(d => d.FolioVenta)
-                .ToDictionaryAsync(g => g.Key, g => g.Sum(d => d.Monto));
-            var ventasEf = caja.Ventas.Where(v => v.FormaPago == "Efectivo").Sum(v => NetoVenta(v, reembolsosCierre));
-            var ventasTarj = caja.Ventas.Where(v => v.FormaPago == "Tarjeta").Sum(v => NetoVenta(v, reembolsosCierre));
-            var ventasTransf = caja.Ventas.Where(v => v.FormaPago == "Transferencia").Sum(v => NetoVenta(v, reembolsosCierre));
-            
-            var esperado = caja.FondoInicial + entradas + ventasEf - salidas;
-            var diferencia = EfectivoContado - esperado;
-
-            if (diferencia != 0 && string.IsNullOrWhiteSpace(ComentarioDiferencia))
+            if (!resAuth.Autorizado)
             {
-                ModelState.AddModelError("ComentarioDiferencia", "Debes justificar el sobrante/faltante con un comentario.");
-                CajaAbierta = caja;
-                TotalEntradas = entradas;
-                TotalSalidas = salidas;
-                VentasEfectivo = ventasEf;
-                VentasTarjeta = ventasTarj;
-                VentasTransferencia = ventasTransf;
-                SaldoEsperado = esperado;
+                TempData["ErrorMessage"] = resAuth.Mensaje;
                 return Page();
             }
-
-            // HU-03: un corte CON diferencia (faltante o sobrante) exige
-            // autorización del Encargado, además del comentario que ya se
-            // pedía. Un corte sin diferencia cierra como antes.
-            Autorizacion? aut = null;
-            if (diferencia != 0)
-            {
-                var motivoDif = $"Corte con diferencia de ${diferencia:0.00} en caja #{caja.IdCajaTurno}. " +
-                                $"Comentario: {ComentarioDiferencia}";
-                var (autorizado, autRes, mensaje) = await _autorizaciones.ResolverOSolicitarAsync(
-                    User, empleadoId, AutorizacionService.Acciones.CorteConDiferencia, $"CAJA-{caja.IdCajaTurno}",
-                    IdAutorizacion, UsuarioEncargado, ClaveEncargado,
-                    ComentarioDiferencia!, motivoDif);
-                if (!autorizado)
-                {
-                    TempData["ErrorMessage"] = mensaje;
-                    CajaAbierta = caja;
-                    TotalEntradas = entradas;
-                    TotalSalidas = salidas;
-                    VentasEfectivo = ventasEf;
-                    VentasTarjeta = ventasTarj;
-                    VentasTransferencia = ventasTransf;
-                    SaldoEsperado = esperado;
-                    return Page();
-                }
-                aut = autRes;
-            }
-
-            caja.FechaCierre = DateTime.Now;
-            caja.EfectivoEsperado = esperado;
-            caja.EfectivoContado = EfectivoContado;
-            caja.Diferencia = diferencia;
-            caja.ComentarioDiferencia = ComentarioDiferencia;
-            caja.Estado = "Cerrada";
-
-            await _context.SaveChangesAsync();
-
-            if (diferencia != 0)
-            {
-                await _autorizaciones.CerrarAutorizacionAsync(aut, empleadoId,
-                    AutorizacionService.Acciones.CorteConDiferencia, $"CAJA-{caja.IdCajaTurno}",
-                    ComentarioDiferencia!,
-                    $"Corte de caja #{caja.IdCajaTurno} con diferencia de ${diferencia:0.00} " +
-                    $"(esperado ${esperado:0.00}, contado ${EfectivoContado:0.00}). Comentario: {ComentarioDiferencia}");
-            }
-
-            TempData["SuccessMessage"] = "Corte realizado y turno cerrado correctamente.";
-            return RedirectToPage("/Index");
         }
+
+        var cajaDb = await _context.CajaTurno.FirstOrDefaultAsync(c => c.IdCajaTurno == CajaAbierta.IdCajaTurno && c.Estado == "Abierta");
+        if (cajaDb == null)
+            return RedirectToPage("/Index");
+
+        cajaDb.FechaCierre = DateTime.Now;
+        cajaDb.EfectivoEsperado = EfectivoEsperado;
+        cajaDb.EfectivoContado = contado;
+        cajaDb.Diferencia = diferencia;
+        cajaDb.ComentarioDiferencia = string.IsNullOrWhiteSpace(ComentarioDiferencia) ? null : ComentarioDiferencia.Trim();
+        cajaDb.Estado = "Cerrada";
+
+        if (diferencia != 0m)
+        {
+            _authService.RegistrarBitacoraSinGuardar(
+                idEmpleado: empleadoId,
+                idEncargado: resAuth!.IdEncargadoAutoriza ?? empleadoId,
+                tipoAccion: "CorteConDiferencia",
+                folioReferencia: cajaDb.IdCajaTurno.ToString(),
+                cambioRealizado: $"Corte de caja #{cajaDb.IdCajaTurno} con diferencia de ${diferencia:0.00} (esperado ${EfectivoEsperado:0.00}, contado ${contado:0.00}). Comentario: {ComentarioDiferencia!.Trim()}",
+                motivo: ComentarioDiferencia!.Trim(),
+                estado: "Cerrado");
+        }
+
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = $"Corte de caja #{cajaDb.IdCajaTurno} cerrado correctamente.";
+        return RedirectToPage("/Index");
+    }
+
+    private bool TryObtenerIdEmpleado(out int idEmpleado)
+    {
+        idEmpleado = 0;
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(claim, out idEmpleado) && idEmpleado > 0;
     }
 }

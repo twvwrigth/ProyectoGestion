@@ -3,235 +3,211 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+[Authorize(Roles = "Encargado,Vendedor")]
+public class ReparacionesModel : PageModel
 {
-    // SCRUM-23 HU-17 Reparaciones: recibir, dar seguimiento y entregar
-    // reparaciones, con constancia de lo recibido y cobro en caja.
-    [Authorize(Roles = "Encargado,Vendedor")]
-    public class ReparacionesModel : PageModel
-    {
-        private readonly MiApplicationDbContext _context;
+    private readonly MiApplicationDbContext _context;
 
-        public ReparacionesModel(MiApplicationDbContext context)
+    public ReparacionesModel(MiApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    public List<Reparacion> ReparacionesList { get; set; } = new();
+    public List<Cliente> ClientesList { get; set; } = new();
+
+    // Comprobante de la reparación recién creada (?comprobante=folio).
+    public Reparacion? Comprobante { get; set; }
+
+    [BindProperty] public int IdCliente { get; set; }
+    [BindProperty] public string? Telefono { get; set; }
+    [BindProperty] public string Descripcion { get; set; } = string.Empty;
+    [BindProperty] public string? EstadoFalla { get; set; }
+    [BindProperty] public string? EstadoLentes { get; set; }
+    [BindProperty] public decimal PrecioEstimado { get; set; }
+    [BindProperty] public DateOnly? FechaEstimada { get; set; }
+
+    [BindProperty] public int FolioActualizar { get; set; }
+    [BindProperty] public string NuevoEstado { get; set; } = string.Empty;
+    [BindProperty] public bool? ReparacionExito { get; set; }
+    [BindProperty] public string? Comentario { get; set; }
+
+    public async Task OnGetAsync(int? comprobante)
+    {
+        ClientesList = await _context.Clientes.AsNoTracking().OrderBy(c => c.Nombre).ToListAsync();
+        ReparacionesList = await _context.Reparaciones
+            .AsNoTracking()
+            .Include(r => r.IdClienteNavigation)
+            .Include(r => r.IdEmpleadoNavigation)
+            .Include(r => r.HistorialReparacions).ThenInclude(h => h.IdEmpleadoNavigation)
+            .OrderByDescending(r => r.FolioReparacion)
+            .Take(80)
+            .ToListAsync();
+
+        if (comprobante.HasValue)
         {
-            _context = context;
+            Comprobante = await _context.Reparaciones
+                .Include(r => r.IdClienteNavigation)
+                .Include(r => r.IdEmpleadoNavigation)
+                .FirstOrDefaultAsync(r => r.FolioReparacion == comprobante.Value);
+        }
+    }
+
+    public async Task<IActionResult> OnPostCrearReparacionAsync()
+    {
+        if (!TryObtenerIdEmpleado(out int empleadoId))
+            return RedirectToPage("/login");
+
+        if (IdCliente <= 0)
+        {
+            TempData["ErrorMessage"] = "Selecciona un cliente y describe la reparación.";
+            return RedirectToPage();
         }
 
-        // Catálogo de tipos de reparación con precio sugerido (criterio 2).
-        // El precio se sugiere en el formulario y el vendedor lo puede
-        // ajustar. Para cambiar un precio, editar aquí y en el formulario.
-        public static List<(string Tipo, decimal Precio)> Tipos { get; } = new()
+        var cliente = await _context.Clientes.FindAsync(IdCliente);
+        if (cliente == null)
         {
-            ("Soldadura de puente", 180m),
-            ("Cambio de tornillos y ajuste de varillas", 80m),
-            ("Cambio de tornillos", 40m),
-            ("Ajuste de varillas", 50m),
-            ("Cambio de plaquetas", 60m),
-            ("Limpieza y ajuste general", 50m),
-            ("Otro", 0m)
+            TempData["ErrorMessage"] = "Selecciona un cliente válido.";
+            return RedirectToPage();
+        }
+
+        if (string.IsNullOrWhiteSpace(Descripcion) || string.IsNullOrWhiteSpace(EstadoLentes))
+        {
+            TempData["ErrorMessage"] = "La descripción del lente y el estado en que llega son obligatorios.";
+            return RedirectToPage();
+        }
+
+        // La falla es el tipo elegido; con "Otro" se escribe a mano (el
+        // campo oculto EstadoFalla ya trae el texto sincronizado por JS).
+        if (string.IsNullOrWhiteSpace(EstadoFalla))
+        {
+            TempData["ErrorMessage"] = "Indica la falla o el tipo de reparación.";
+            return RedirectToPage();
+        }
+
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        var rep = new Reparacion
+        {
+            IdCliente = IdCliente,
+            IdEmpleado = empleadoId,
+            Telefono = string.IsNullOrWhiteSpace(Telefono) ? cliente.Telefono : Telefono.Trim(),
+            Descripcion = Descripcion.Trim(),
+            EstadoFalla = EstadoFalla?.Trim(),
+            EstadoLentes = EstadoLentes?.Trim(),
+            PrecioEstimado = decimal.Round(Math.Max(0m, PrecioEstimado), 2),
+            FechaRegistro = hoy,
+            FechaEstimada = FechaEstimada ?? hoy.AddDays(7),
+            Estado = "Recibida"
         };
 
-        public IList<Cliente> ClientesLista { get; set; } = default!;
-        public IList<Reparacion> ReparacionesLista { get; set; } = default!;
+        _context.Reparaciones.Add(rep);
+        await _context.SaveChangesAsync();
 
-        // Comprobante de la reparación recién creada (?comprobante=folio).
-        public Reparacion? Comprobante { get; set; }
-
-        public async Task OnGetAsync(int? comprobante)
+        _context.HistorialReparacions.Add(new HistorialReparacion
         {
-            ClientesLista = await _context.Clientes
-                .OrderBy(c => c.Nombre)
-                .ToListAsync();
+            FolioReparacion = rep.FolioReparacion,
+            IdEmpleado = empleadoId,
+            Estado = "Recibida",
+            FechaCambio = DateTime.Now,
+            Comentario = "Orden de reparación recibida en mostrador."
+        });
 
-            ReparacionesLista = await _context.Reparaciones
-                .Include(r => r.IdClienteNavigation)
-                .Include(r => r.HistorialReparacions)
-                    .ThenInclude(h => h.IdEmpleadoNavigation)
-                .OrderByDescending(r => r.FechaRegistro)
-                .ThenByDescending(r => r.FolioReparacion)
-                .ToListAsync();
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = $"Orden de reparación #{rep.FolioReparacion} registrada.";
+        return RedirectToPage(new { comprobante = rep.FolioReparacion });
+    }
 
-            if (comprobante.HasValue)
-            {
-                Comprobante = await _context.Reparaciones
-                    .Include(r => r.IdClienteNavigation)
-                    .Include(r => r.IdEmpleadoNavigation)
-                    .FirstOrDefaultAsync(r => r.FolioReparacion == comprobante.Value);
-            }
-        }
+    // Mapa de transiciones válidas (repo). "Entregada" no se escribe
+    // directo: desde "Lista" se cobra en caja (R2) y desde
+    // "No reparable" se entrega sin cobro.
+    private static readonly Dictionary<string, string[]> TransicionesValidas = new()
+    {
+        ["Recibida"] = new[] { "En reparación", "No reparable" },
+        ["En reparación"] = new[] { "Lista", "No reparable" },
+        ["Lista"] = new[] { "Entregada" },
+        ["No reparable"] = new[] { "Entregada" },
+    };
 
-        // Criterio 1: registro con cliente, teléfono, descripción del lente,
-        // estado en que llega y falla; se genera folio y comprobante con
-        // fecha estimada.
-        public async Task<IActionResult> OnPostCrearAsync(
-            int idCliente, string telefono, string descripcion, string estadoLentes,
-            string tipoReparacion, string? fallaOtro, decimal precioEstimado,
-            DateOnly? fechaEstimada)
+    public async Task<IActionResult> OnPostActualizarEstadoAsync()
+    {
+        if (!TryObtenerIdEmpleado(out int empleadoId))
+            return RedirectToPage("/login");
+
+        var rep = await _context.Reparaciones.FirstOrDefaultAsync(r => r.FolioReparacion == FolioActualizar);
+        if (rep == null)
         {
-            var cliente = await _context.Clientes.FindAsync(idCliente);
-            if (cliente == null)
-            {
-                TempData["ErrorReparacion"] = "Selecciona un cliente válido.";
-                return RedirectToPage();
-            }
-
-            if (string.IsNullOrWhiteSpace(descripcion) || string.IsNullOrWhiteSpace(estadoLentes))
-            {
-                TempData["ErrorReparacion"] = "La descripción del lente y el estado en que llega son obligatorios.";
-                return RedirectToPage();
-            }
-
-            // La falla es el tipo elegido; con "Otro" se escribe a mano.
-            string falla = tipoReparacion == "Otro"
-                ? (fallaOtro ?? string.Empty).Trim()
-                : tipoReparacion;
-            if (string.IsNullOrWhiteSpace(falla))
-            {
-                TempData["ErrorReparacion"] = "Indica la falla o el tipo de reparación.";
-                return RedirectToPage();
-            }
-
-            if (precioEstimado < 0)
-            {
-                TempData["ErrorReparacion"] = "El precio estimado no puede ser negativo.";
-                return RedirectToPage();
-            }
-
-            var empleadoId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
-            var reparacion = new Reparacion
-            {
-                IdCliente = idCliente,
-                IdEmpleado = empleadoId,
-                FechaRegistro = DateOnly.FromDateTime(DateTime.Today),
-                Descripcion = descripcion.Trim(),
-                EstadoFalla = falla,
-                EstadoLentes = estadoLentes.Trim(),
-                PrecioEstimado = precioEstimado,
-                Telefono = string.IsNullOrWhiteSpace(telefono)
-                    ? cliente.Telefono
-                    : telefono.Trim(),
-                FechaEstimada = fechaEstimada ?? DateOnly.FromDateTime(DateTime.Today.AddDays(7)),
-                Estado = "Recibida",
-                ReparacionExito = null
-            };
-
-            _context.Reparaciones.Add(reparacion);
-            await _context.SaveChangesAsync();
-            await RegistrarHistorialAsync(reparacion.FolioReparacion, empleadoId, "Recibida", "Reparación recibida.");
-
-            TempData["MensajeReparacion"] = $"Reparación #{reparacion.FolioReparacion} registrada. Folio generado, fecha estimada: {reparacion.FechaEstimada:dd/MM/yyyy}.";
-            return RedirectToPage(new { comprobante = reparacion.FolioReparacion });
-        }
-
-        // Criterio 3: estados Recibida, En reparación, No reparable, Lista,
-        // Entregada. Cada cambio queda con fecha y usuario en el historial.
-        public async Task<IActionResult> OnPostCambiarEstadoAsync(int folio, string nuevoEstado, string? comentario)
-        {
-            var reparacion = await _context.Reparaciones.FindAsync(folio);
-            if (reparacion == null) return NotFound();
-
-            bool transicionValida = (reparacion.Estado, nuevoEstado) switch
-            {
-                ("Recibida", "En reparación") => true,
-                ("Recibida", "No reparable") => true,
-                ("En reparación", "Lista") => true,
-                ("En reparación", "No reparable") => true,
-                _ => false
-            };
-
-            if (!transicionValida)
-            {
-                TempData["ErrorReparacion"] = $"No se puede pasar la reparación #{folio} de '{reparacion.Estado}' a '{nuevoEstado}'.";
-                return RedirectToPage();
-            }
-
-            if (nuevoEstado == "No reparable" && string.IsNullOrWhiteSpace(comentario))
-            {
-                TempData["ErrorReparacion"] = "Indica el motivo por el que no es reparable.";
-                return RedirectToPage();
-            }
-
-            var empleadoId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            reparacion.Estado = nuevoEstado;
-            await _context.SaveChangesAsync();
-            await RegistrarHistorialAsync(folio, empleadoId, nuevoEstado, comentario);
-
-            TempData["MensajeReparacion"] = $"Reparación #{folio} ahora está '{nuevoEstado}'.";
+            TempData["ErrorMessage"] = "Orden de reparación no encontrada.";
             return RedirectToPage();
         }
 
-        // Criterio 3: se avisa al cliente igual que en los pedidos (WhatsApp).
-        // No cambia el estado: la reparación ya está Lista o No reparable.
-        public async Task<IActionResult> OnPostAvisarClienteAsync(int folio)
+        if (string.IsNullOrWhiteSpace(NuevoEstado))
         {
-            var reparacion = await _context.Reparaciones
-                .Include(r => r.IdClienteNavigation)
-                .FirstOrDefaultAsync(r => r.FolioReparacion == folio);
-            if (reparacion == null) return NotFound();
-
-            if (reparacion.Estado != "Lista" && reparacion.Estado != "No reparable")
-            {
-                TempData["ErrorReparacion"] = $"No se puede avisar de la reparación #{folio} porque está en '{reparacion.Estado}'.";
-                return RedirectToPage();
-            }
-
-            string nombre = reparacion.IdClienteNavigation?.Nombre ?? "Cliente";
-            string tel = reparacion.Telefono ?? reparacion.IdClienteNavigation?.Telefono ?? "";
-            string mensaje = reparacion.Estado == "No reparable"
-                ? $"Hola {nombre}, te saludamos de la óptica. Tu reparación #{reparacion.FolioReparacion} no pudo realizarse, puedes pasar a recoger tus lentes sin costo. ¡Te esperamos!"
-                : $"Hola {nombre}, te saludamos de la óptica. Tu reparación #{reparacion.FolioReparacion} ya está lista para recoger. Costo: ${reparacion.PrecioEstimado:0.00}. ¡Te esperamos!";
-
-            string telLimpio = new string(tel.Where(char.IsDigit).ToArray());
-            if (!telLimpio.StartsWith("52") && telLimpio.Length == 10) telLimpio = "52" + telLimpio;
-
-            string urlWa = $"https://wa.me/{telLimpio}?text={Uri.EscapeDataString(mensaje)}";
-            return Redirect(urlWa);
-        }
-
-        // Criterio 4: al entregar se cobra en caja; si no fue reparable, se
-        // entrega sin cobro. La entrega con cobro pasa por la caja (Index),
-        // igual que la liquidación de pedidos.
-        public async Task<IActionResult> OnPostEntregarAsync(int folio)
-        {
-            var reparacion = await _context.Reparaciones.FindAsync(folio);
-            if (reparacion == null) return NotFound();
-
-            if (reparacion.Estado == "Lista")
-            {
-                return RedirectToPage("/Index", new { folioReparacion = folio });
-            }
-
-            if (reparacion.Estado == "No reparable")
-            {
-                var empleadoId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-                reparacion.Estado = "Entregada";
-                reparacion.FechaEntrega = DateOnly.FromDateTime(DateTime.Today);
-                reparacion.ReparacionExito = false;
-                await _context.SaveChangesAsync();
-                await RegistrarHistorialAsync(folio, empleadoId, "Entregada", "Entregada sin cobro: no fue reparable.");
-
-                TempData["MensajeReparacion"] = $"Reparación #{folio} entregada sin cobro (no reparable).";
-                return RedirectToPage();
-            }
-
-            TempData["ErrorReparacion"] = $"No se puede entregar la reparación #{folio} porque está en '{reparacion.Estado}'.";
+            TempData["ErrorMessage"] = "Selecciona el nuevo estado.";
             return RedirectToPage();
         }
 
-        private async Task RegistrarHistorialAsync(int folio, int empleadoId, string estado, string? comentario)
+        if (NuevoEstado == rep.Estado)
         {
-            _context.HistorialReparacions.Add(new HistorialReparacion
-            {
-                FolioReparacion = folio,
-                IdEmpleado = empleadoId,
-                Estado = estado,
-                FechaCambio = DateTime.Now,
-                Comentario = comentario
-            });
-            await _context.SaveChangesAsync();
+            TempData["SuccessMessage"] = $"La reparación #{rep.FolioReparacion} ya estaba en '{rep.Estado}'; no se hizo ningún cambio.";
+            return RedirectToPage();
         }
+
+        if (!TransicionesValidas.TryGetValue(rep.Estado, out var permitidos) || !permitidos.Contains(NuevoEstado))
+        {
+            TempData["ErrorMessage"] = $"No se puede pasar la reparación #{rep.FolioReparacion} de '{rep.Estado}' a '{NuevoEstado}'.";
+            return RedirectToPage();
+        }
+
+        if (NuevoEstado == "No reparable" && string.IsNullOrWhiteSpace(Comentario))
+        {
+            TempData["ErrorMessage"] = "Indica el motivo por el que no es reparable.";
+            return RedirectToPage();
+        }
+
+        string estadoAnterior = rep.Estado;
+
+        if (NuevoEstado == "Entregada" && estadoAnterior == "Lista")
+        {
+            // R2: la entrega con cobro pasa por caja (el grupo 2
+            // implementa /Index?folioReparacion=N).
+            return RedirectToPage("/Index", new { folioReparacion = rep.FolioReparacion });
+        }
+
+        rep.Estado = NuevoEstado;
+        if (NuevoEstado == "Entregada")
+        {
+            rep.FechaEntrega = DateOnly.FromDateTime(DateTime.Today);
+            rep.ReparacionExito = estadoAnterior == "No reparable" ? false : true;
+        }
+
+        _context.HistorialReparacions.Add(new HistorialReparacion
+        {
+            FolioReparacion = rep.FolioReparacion,
+            IdEmpleado = empleadoId,
+            Estado = NuevoEstado,
+            FechaCambio = DateTime.Now,
+            Comentario = NuevoEstado == "Entregada" && estadoAnterior == "No reparable"
+                ? "Entregada sin cobro: no fue reparable."
+                : (string.IsNullOrWhiteSpace(Comentario) ? $"Estado cambiado a {NuevoEstado}" : Comentario.Trim())
+        });
+
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = $"Reparación #{rep.FolioReparacion} actualizada a '{NuevoEstado}'.";
+        return RedirectToPage();
+    }
+
+    private bool TryObtenerIdEmpleado(out int idEmpleado)
+    {
+        idEmpleado = 0;
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(claim, out idEmpleado) && idEmpleado > 0;
     }
 }

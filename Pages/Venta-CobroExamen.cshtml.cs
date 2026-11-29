@@ -1,610 +1,912 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
 using Proyecto.Services;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+[Authorize(Roles = "Encargado,Vendedor")]
+public class Venta_CobroExamenModel : PageModel
 {
-    public class ItemVentaDto
+    private readonly MiApplicationDbContext _context;
+    private readonly AutorizacionService _authService;
+    // V4 (HU-12.2): motor de promociones restaurado del original. Se instancia
+    // directo con el contexto para no tocar Program.cs (registro de servicios).
+    private readonly PromocionService _promociones;
+
+    public Venta_CobroExamenModel(MiApplicationDbContext context, AutorizacionService authService)
     {
-        public int ProductoId { get; set; }
-        public int Cantidad { get; set; }
+        _context = context;
+        _authService = authService;
+        _promociones = new PromocionService(context);
     }
 
-    // HU-12.1: una línea de pago del cobro combinado.
-    public class PagoVentaDto
+    public CajaTurno? CajaAbierta { get; set; }
+    public decimal PrecioExamenActual { get; set; }
+    public int VigenciaBonificacionDias { get; set; }
+
+    public List<Cliente> ClientesList { get; set; } = new();
+    public List<Producto> ProductosDisponibles { get; set; } = new();
+    public List<Promocion> PromocionesVigentes { get; set; } = new();
+    public List<Pedido> PedidosConSaldo { get; set; } = new();
+    public List<Reparacion> ReparacionesPorCobrar { get; set; } = new();
+
+    [BindProperty] public int IdCliente { get; set; }
+    [BindProperty] public bool CobrarExamen { get; set; }
+    [BindProperty] public bool AplicarBonificacionExamen { get; set; }
+    [BindProperty] public decimal DescuentoManualMonto { get; set; }
+    // V5a (HU-12.3): tipo del descuento manual: "Monto" ($) o "Porcentaje" (%).
+    [BindProperty] public string DescuentoManualTipo { get; set; } = "Monto";
+    [BindProperty] public string? MotivoDescuentoManual { get; set; }
+    [BindProperty] public string CarritoJson { get; set; } = "[]";
+    [BindProperty] public string PagosJson { get; set; } = "[]";
+
+    // Campos para autorización de descuento manual (Vendedor)
+    [BindProperty] public string? EncargadoUsuario { get; set; }
+    [BindProperty] public string? EncargadoContrasena { get; set; }
+    [BindProperty] public int? IdAutorizacionAprobada { get; set; }
+
+    // Campos para cobro de saldo de Pedido o Reparación
+    [BindProperty] public string TipoCobroServicio { get; set; } = "Pedido";
+    [BindProperty] public int FolioServicio { get; set; }
+    [BindProperty] public decimal MontoAbonoServicio { get; set; }
+    [BindProperty] public string FormaPagoServicio { get; set; } = "Efectivo";
+    [BindProperty] public string? ReferenciaServicio { get; set; }
+
+    public class CarritoItemDto
+    {
+        public int IdProducto { get; set; }
+        public int Cantidad { get; set; }
+        public int? IdPromocion { get; set; }
+    }
+
+    public class PagoItemDto
     {
         public string FormaPago { get; set; } = "Efectivo";
         public decimal Monto { get; set; }
         public string? Referencia { get; set; }
-        // Solo para Efectivo: lo que entregó el cliente en esa línea.
+        // V6 (ERR-10): solo para Efectivo, lo que entregó el cliente en esa
+        // línea (el modal de cobro lo captura en inputEfectivoRecibido).
+        // Si viene null se toma el monto de la línea (sin cambio).
         public decimal? EfectivoRecibido { get; set; }
     }
 
-    [Authorize(Roles = "Encargado,Vendedor")]
-    public class VentaCobroExamenModel : PageModel
+    public async Task OnGetAsync()
     {
-        private readonly MiApplicationDbContext _context;
-        private readonly PromocionService _promociones;
-        private readonly AutorizacionService _autorizaciones;
+        await CargarDatosPantallaAsync();
+    }
 
-        public VentaCobroExamenModel(
-            MiApplicationDbContext context,
-            PromocionService promociones,
-            AutorizacionService autorizaciones)
+    // =========================================================================
+    // HANDLER AJAX: Búsqueda dual de Clientes por Nombre o Teléfono
+    // (restaurado de la versión original).
+    // =========================================================================
+    public async Task<JsonResult> OnGetBuscarClientesAsync(string criterio)
+    {
+        if (string.IsNullOrWhiteSpace(criterio)) return new JsonResult(new List<object>());
+
+        string term = criterio.Trim().ToLower();
+        var clientes = await _context.Clientes
+            .Where(c => c.Nombre.ToLower().Contains(term) || (c.Telefono != null && c.Telefono.Contains(term)))
+            .Take(10)
+            .Select(c => new {
+                id = c.IdCliente,
+                nombre = c.Nombre,
+                telefono = string.IsNullOrEmpty(c.Telefono) ? "" : c.Telefono
+            })
+            .ToListAsync();
+
+        return new JsonResult(clientes);
+    }
+
+    // =========================================================================
+    // HANDLER AJAX: Búsqueda de Productos con Filtro y Stock en Tiempo Real
+    // (V1, restaurado del original). Busca por nombre/categoría/código
+    // (id numérico o "PRD-007"), solo Activos, top 20 con Existencia actual.
+    // =========================================================================
+    public async Task<JsonResult> OnGetBuscarProductosAsync(string criterio)
+    {
+        string term = string.IsNullOrWhiteSpace(criterio) ? "" : criterio.Trim().ToLower();
+        int? codigoBuscado = null;
+        if (term.StartsWith("prd-") && int.TryParse(term[4..], out var n1))
+            codigoBuscado = n1;
+        else if (int.TryParse(term, out var n2))
+            codigoBuscado = n2;
+
+        var productos = await _context.Productos
+            .Include(p => p.IdCategoriaNavigation)
+            .Where(p => p.Activo && (term == ""
+                || (codigoBuscado != null && p.IdProducto == codigoBuscado)
+                || p.Nombre.ToLower().Contains(term)
+                || (p.IdCategoriaNavigation != null && p.IdCategoriaNavigation.NombreCategoria.ToLower().Contains(term))))
+            .Take(20)
+            .Select(p => new {
+                id = p.IdProducto,
+                nombre = p.Nombre,
+                categoria = p.IdCategoriaNavigation != null ? p.IdCategoriaNavigation.NombreCategoria : "General",
+                precio = p.Precio,
+                existencia = p.Existencia ?? 0
+            })
+            .ToListAsync();
+
+        return new JsonResult(productos);
+    }
+
+    // =========================================================================
+    // HANDLER AJAX: Promociones aplicables al carrito (V4, HU-12.2).
+    // La vista lo consulta al cambiar el carrito y muestra la sugerencia
+    // con su desglose; el cobro vuelve a calcularlo en el servidor.
+    // GET ?handler=Promociones&productosIds=7,12&cantidades=2,1
+    // =========================================================================
+    public async Task<IActionResult> OnGetPromocionesAsync(string? productosIds, string? cantidades)
+    {
+        // Las cantidades van en paralelo a los ids (misma posición); se
+        // agrupan por id antes de consultar, sin depender del orden de la BD.
+        var idsPedidos = (productosIds ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => int.TryParse(s.Trim(), out var n) ? n : 0)
+            .Where(n => n > 0)
+            .ToList();
+        var cantsPedidas = (cantidades ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => int.TryParse(s.Trim(), out var n) ? n : 0)
+            .ToList();
+        var cantidadPorId = new Dictionary<int, int>();
+        for (int i = 0; i < idsPedidos.Count; i++)
         {
-            _context = context;
-            _promociones = promociones;
-            _autorizaciones = autorizaciones;
+            int cant = i < cantsPedidas.Count && cantsPedidas[i] > 0 ? cantsPedidas[i] : 1;
+            cantidadPorId[idsPedidos[i]] = cantidadPorId.GetValueOrDefault(idsPedidos[i]) + cant;
         }
 
-        [BindProperty] public int ClienteId { get; set; }
-        [BindProperty] public List<ItemVentaDto> Items { get; set; } = new();
-        [BindProperty] public decimal TotalVenta { get; set; }
-        [BindProperty] public bool IncluyeExamen { get; set; }
-        [BindProperty] public string FormaPago { get; set; } = "Efectivo";
+        if (cantidadPorId.Count == 0)
+            return new JsonResult(new { success = true, descuento = 0m, detalle = new List<object>() });
 
-        // HU-12.1: efectivo recibido en el cobro con forma única (el
-        // cobro combinado lo trae por línea en Pagos).
-        [BindProperty] public decimal? EfectivoRecibido { get; set; }
+        var productos = await _context.Productos
+            .Where(p => cantidadPorId.Keys.Contains(p.IdProducto))
+            .Select(p => new { p.IdProducto, p.Precio })
+            .ToListAsync();
 
-        // HU-12.1: pagos combinados. Si viene vacío se cobra con la
-        // FormaPago única de siempre (compatibilidad).
-        [BindProperty] public List<PagoVentaDto> Pagos { get; set; } = new();
+        var lineas = productos.Select(p => (p.IdProducto, p.Precio, cantidadPorId[p.IdProducto])).ToList();
+        var resultado = await _promociones.CalcularDescuentoAsync(lineas, DateOnly.FromDateTime(DateTime.Today));
 
-        // HU-12.3: descuento manual autorizado por el encargado.
-        // IdAutorizacionDescuento lo devuelve el handler AutorizarDescuento.
-        [BindProperty] public int? IdAutorizacionDescuento { get; set; }
-        [BindProperty] public string? DescuentoManualTipo { get; set; }
-        [BindProperty] public decimal DescuentoManualValor { get; set; }
-
-        public void OnGet() { }
-
-        // =========================================================================
-        // HANDLER AJAX: Búsqueda dual de Clientes por Nombre o Teléfono
-        // =========================================================================
-        public async Task<JsonResult> OnGetBuscarClientesAsync(string criterio)
+        return new JsonResult(new
         {
-            if (string.IsNullOrWhiteSpace(criterio)) return new JsonResult(new List<object>());
+            success = true,
+            descuento = resultado.DescuentoTotal,
+            detalle = resultado.Detalle.Select(d => new { nombre = d.NombrePromocion, tipo = d.Tipo, monto = d.Descuento })
+        });
+    }
 
-            string term = criterio.Trim().ToLower();
-            var clientes = await _context.Clientes
-                .Where(c => c.Nombre.ToLower().Contains(term) || (c.Telefono != null && c.Telefono.Contains(term)))
-                .Take(10)
-                .Select(c => new {
-                    id = c.IdCliente,
-                    nombre = c.Nombre,
-                    telefono = string.IsNullOrEmpty(c.Telefono) ? "" : c.Telefono
-                })
-                .ToListAsync();
+    // HU-09.3 (regla de bonificación, decisión 1c): un examen pagado en una
+    // venta anterior, no usado todavía, de una venta Activa y dentro de la
+    // vigencia, se puede descontar de esta compra. Devuelve la venta que lo
+    // originó (o null si no hay crédito).
+    private async Task<Venta?> CreditoExamenDisponibleAsync(int idCliente, int diasVigencia)
+    {
+        var limite = DateOnly.FromDateTime(DateTime.Today.AddDays(-diasVigencia));
+        return await _context.Venta
+            .Where(v => v.IdCliente == idCliente
+                && (v.ExamenComprado ?? false)
+                && !v.CreditoExamenUsado
+                && v.Estado == "Activa"
+                && v.Fecha >= limite)
+            .OrderByDescending(v => v.Fecha)
+            .FirstOrDefaultAsync();
+    }
 
-            return new JsonResult(clientes);
-        }
+    // =========================================================================
+    // HANDLER AJAX: Consultar Costo de Examen y Bonificación Vigente (V3).
+    // Decisión 1c (AMBAS): receta INTERNA vigente primero; si no hay,
+    // crédito de examen pagado sin usar dentro de la vigencia (HU-09.3).
+    // =========================================================================
+    public async Task<JsonResult> OnGetConsultarProductoAsync(int idProducto, int idCliente)
+    {
+        var parametros = await _context.ParametroNegocios.FirstOrDefaultAsync(p => p.IdParametro == 1);
+        decimal precioExamen = parametros?.PrecioExamen ?? 250.00m;
+        int diasVigencia = parametros?.VigenciaBonificacion ?? 30;
 
-        // =========================================================================
-        // HANDLER AJAX: Búsqueda de Productos con Filtro y Stock en Tiempo Real
-        // HU-09.1: también busca por código: el id numérico (7) o "PRD-007".
-        // =========================================================================
-        public async Task<JsonResult> OnGetBuscarProductosAsync(string criterio)
+        bool aplicaBonificacion = false;
+        bool tieneCreditoExamen = false;
+        int? folioCredito = null;
+        if (idCliente > 0)
         {
-            string term = string.IsNullOrWhiteSpace(criterio) ? "" : criterio.Trim().ToLower();
-            int? codigoBuscado = null;
-            if (term.StartsWith("prd-") && int.TryParse(term[4..], out var n1))
-                codigoBuscado = n1;
-            else if (int.TryParse(term, out var n2))
-                codigoBuscado = n2;
+            var fechaLimite = DateOnly.FromDateTime(DateTime.Today.AddDays(-diasVigencia));
+            aplicaBonificacion = await _context.Receta
+                .AnyAsync(r => r.IdCliente == idCliente && !r.RecetaExterna && r.Fecha >= fechaLimite);
 
-            var productos = await _context.Productos
-                .Include(p => p.IdCategoriaNavigation)
-                .Where(p => p.Activo && (term == ""
-                    || (codigoBuscado != null && p.IdProducto == codigoBuscado)
-                    || p.Nombre.ToLower().Contains(term)
-                    || (p.IdCategoriaNavigation != null && p.IdCategoriaNavigation.NombreCategoria.ToLower().Contains(term))))
-                .Take(20)
-                .Select(p => new {
-                    id = p.IdProducto,
-                    nombre = p.Nombre,
-                    categoria = p.IdCategoriaNavigation != null ? p.IdCategoriaNavigation.NombreCategoria : "General",
-                    precio = p.Precio,
-                    existencia = p.Existencia ?? 0
-                })
-                .ToListAsync();
-
-            return new JsonResult(productos);
-        }
-
-        // =========================================================================
-        // HANDLER AJAX: Alta rápida de cliente desde la venta (HU-09.1).
-        // Solo nombre y teléfono; si el teléfono ya existe devuelve ese
-        // cliente en lugar de duplicarlo.
-        // =========================================================================
-        public async Task<IActionResult> OnPostCrearClienteRapidoAsync(string nombre, string? telefono)
-        {
-            if (string.IsNullOrWhiteSpace(nombre))
-                return new JsonResult(new { success = false, message = "El nombre del cliente es obligatorio." });
-
-            nombre = nombre.Trim();
-            telefono = string.IsNullOrWhiteSpace(telefono) ? null : telefono.Trim();
-
-            if (telefono != null && (telefono.Length != 10 || !telefono.All(char.IsDigit)))
-                return new JsonResult(new { success = false, message = "El teléfono debe tener 10 dígitos." });
-
-            if (telefono != null)
-            {
-                var existente = await _context.Clientes.FirstOrDefaultAsync(c => c.Telefono == telefono);
-                if (existente != null)
-                    return new JsonResult(new { success = true, id = existente.IdCliente, nombre = existente.Nombre, telefono = existente.Telefono, mensaje = "Ya existía un cliente con ese teléfono; se seleccionó ese cliente." });
-            }
-
-            var cliente = new Cliente { Nombre = nombre, Telefono = telefono, AvisoPrivacidad = false };
-            _context.Clientes.Add(cliente);
-            await _context.SaveChangesAsync();
-            return new JsonResult(new { success = true, id = cliente.IdCliente, nombre = cliente.Nombre, telefono = cliente.Telefono ?? "", mensaje = "Cliente creado." });
-        }
-
-        // =========================================================================
-        // HANDLER AJAX: Promociones aplicables al carrito (HU-12.2).
-        // La vista lo consulta al cambiar el carrito y muestra la sugerencia
-        // con su desglose; el cobro vuelve a calcularlo en el servidor.
-        // GET ?handler=Promociones&productosIds=7,12
-        // =========================================================================
-        public async Task<IActionResult> OnGetPromocionesAsync(string? productosIds)
-        {
-            var ids = (productosIds ?? string.Empty)
-                .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => int.TryParse(s.Trim(), out var n) ? n : 0)
-                .Where(n => n > 0)
-                .Distinct()
-                .ToList();
-
-            if (ids.Count == 0)
-                return new JsonResult(new { success = true, descuento = 0m, detalle = new List<object>() });
-
-            var productos = await _context.Productos
-                .Where(p => ids.Contains(p.IdProducto))
-                .Select(p => new { p.IdProducto, p.Precio })
-                .ToListAsync();
-
-            var lineas = productos.Select(p => (p.IdProducto, p.Precio, 1)).ToList();
-            var resultado = await _promociones.CalcularDescuentoAsync(lineas, DateOnly.FromDateTime(DateTime.Today));
-
-            return new JsonResult(new
-            {
-                success = true,
-                descuento = resultado.DescuentoTotal,
-                detalle = resultado.Detalle.Select(d => new { nombre = d.NombrePromocion, tipo = d.Tipo, monto = d.Descuento })
-            });
-        }
-
-        // =========================================================================
-        // HANDLER AJAX: Autorizar descuento manual (HU-12.3).
-        // El vendedor pide la autorización con usuario y clave del
-        // encargado; devuelve el id de autorización que luego se envía
-        // con la venta. La autorización se marca usada solo si la venta
-        // se completa. Tipo: "Porcentaje" o "Monto".
-        // =========================================================================
-        public async Task<IActionResult> OnPostAutorizarDescuentoAsync(string tipo, decimal valor, string motivo, string usuarioEncargado, string claveEncargado)
-        {
-            if (tipo != "Porcentaje" && tipo != "Monto")
-                return new JsonResult(new { success = false, message = "El tipo de descuento debe ser Porcentaje o Monto." });
-            if (valor <= 0 || (tipo == "Porcentaje" && valor > 100))
-                return new JsonResult(new { success = false, message = "Valor de descuento inválido (porcentaje máximo 100%)." });
-            if (string.IsNullOrWhiteSpace(motivo))
-                return new JsonResult(new { success = false, message = "El motivo del descuento es obligatorio." });
-
-            int idSolicita = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
-            // HU-12.3: si quien vende ya es Encargado (o Admin), el descuento se
-            // autoriza directo con su sesión, igual que Corte y Caja. No se le
-            // piden credenciales de otro encargado, y no pasa por
-            // AutorizarEnElActoAsync porque esa vía prohíbe que solicitante y
-            // autorizador sean la misma persona. Se crea el registro Aprobada
-            // para que la venta lo valide y lo consuma igual que los demás.
-            if (AutorizacionService.EsEncargado(User))
-            {
-                var autDirecta = new Autorizacion
-                {
-                    TipoAccion = AutorizacionService.Acciones.Descuento,
-                    FolioReferencia = null,
-                    IdEmpleadoSolicita = idSolicita,
-                    IdEncargadoAutoriza = idSolicita,
-                    FechaSolicitud = DateTime.Now,
-                    FechaResolucion = DateTime.Now,
-                    Estado = "Aprobada",
-                    Motivo = motivo,
-                    Detalle = $"Descuento manual {tipo} {valor:0.##} en venta de mostrador.",
-                    Usada = false
-                };
-                _context.Autorizaciones.Add(autDirecta);
-                await _context.SaveChangesAsync();
-
-                await _autorizaciones.RegistrarEnBitacoraAsync(
-                    idSolicita, idSolicita, AutorizacionService.Acciones.Descuento, "Aprobada", null, motivo,
-                    $"Descuento manual {tipo} {valor:0.##} autorizado directamente por el encargado en venta de mostrador.");
-
-                return new JsonResult(new { success = true, idAutorizacion = autDirecta.IdAutorizacion, mensaje = "Descuento autorizado." });
-            }
-
-            var (ok, error, aut) = await _autorizaciones.AutorizarEnElActoAsync(
-                AutorizacionService.Acciones.Descuento,
-                folioReferencia: null,
-                idSolicita: idSolicita,
-                usuarioEncargado: usuarioEncargado,
-                claveEncargado: claveEncargado,
-                motivo: motivo,
-                detalle: $"Descuento manual {tipo} {valor:0.##} en venta de mostrador.");
-
-            if (!ok || aut == null)
-                return new JsonResult(new { success = false, message = error ?? "No se pudo autorizar el descuento." });
-
-            return new JsonResult(new { success = true, idAutorizacion = aut.IdAutorizacion, mensaje = "Descuento autorizado por el encargado." });
-        }
-
-        // HU-09.3 (regla única de bonificación, ver README):
-        // un examen pagado en una venta anterior, no usado todavía y
-        // dentro de la vigencia, se puede descontar de esta compra.
-        // Devuelve la venta que lo originó (o null si no hay crédito).
-        private async Task<Venta?> CreditoExamenDisponibleAsync(int idCliente, int diasVigencia)
-        {
-            var limite = DateOnly.FromDateTime(DateTime.Today.AddDays(-diasVigencia));
-            return await _context.Venta
-                .Where(v => v.IdCliente == idCliente
-                    && (v.ExamenComprado ?? false)
-                    && !v.CreditoExamenUsado
-                    && v.Fecha >= limite)
-                .OrderByDescending(v => v.Fecha)
-                .FirstOrDefaultAsync();
-        }
-
-        // =========================================================================
-        // HANDLER AJAX: Consultar Costo de Examen y Bonificación Vigente (<= 30 días)
-        // =========================================================================
-        public async Task<JsonResult> OnGetConsultarProductoAsync(int idProducto, int idCliente)
-        {
-            var parametros = await _context.ParametroNegocios.FirstOrDefaultAsync(p => p.IdParametro == 1);
-            decimal precioExamen = parametros?.PrecioExamen ?? 250.00m;
-            int diasVigencia = parametros?.VigenciaBonificacion ?? 30;
-
-            bool aplicaBonificacion = false;
-            bool tieneCreditoExamen = false;
-            if (idCliente > 0)
-            {
-                var ultimaReceta = await _context.Receta
-                    .Where(r => r.IdCliente == idCliente)
-                    .OrderByDescending(r => r.Fecha)
-                    .FirstOrDefaultAsync();
-
-                if (ultimaReceta != null)
-                {
-                    DateTime fechaReceta = ultimaReceta.Fecha.ToDateTime(TimeOnly.MinValue);
-                    if ((DateTime.Today - fechaReceta).TotalDays <= diasVigencia)
-                    {
-                        aplicaBonificacion = true;
-                    }
-                }
-
-                // HU-09.3: si no hay receta vigente, un examen ya pagado
-                // dentro de la vigencia se descuenta de esta compra.
-                if (!aplicaBonificacion)
-                {
-                    var credito = await CreditoExamenDisponibleAsync(idCliente, diasVigencia);
-                    tieneCreditoExamen = credito != null;
-                }
-            }
-
-            return new JsonResult(new {
-                success = true,
-                precioExamen = precioExamen,
-                aplicaBonificacion = aplicaBonificacion,
-                tieneCreditoExamen = tieneCreditoExamen
-            });
-        }
-
-        // =========================================================================
-        // POST AJAX: Procesar Venta Atómica Múltiple y Actualizar Inventario
-        // =========================================================================
-        public async Task<IActionResult> OnPostProcesarVentaAsync()
-        {
-            // 1. Obtener ID del Empleado autenticado en sesión o claims[cite: 6]
-            int idEmpleadoActual = 0;
-            var claimEmpleado = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (!string.IsNullOrEmpty(claimEmpleado))
-            {
-                int.TryParse(claimEmpleado, out idEmpleadoActual);
-            }
-            else
-            {
-                idEmpleadoActual = HttpContext.Session.GetInt32("IdEmpleado") ?? 0;
-            }
-
-            if (idEmpleadoActual == 0)
-            {
-                idEmpleadoActual = 2; // Respaldo en entorno de desarrollo
-            }
-
-            // 2. Validar datos mínimos
-            if (ClienteId <= 0)
-                return BadRequest("Debe seleccionar un cliente válido.");
-
-            if (Items == null || !Items.Any())
-                return BadRequest("Debe agregar al menos un producto al carrito.");
-
-            // 3. Validar caja abierta[cite: 6]
-            var cajaAbierta = await _context.CajaTurno
-                .FirstOrDefaultAsync(c => c.Estado == "Abierta" && c.FechaCierre == null);
-
-            if (cajaAbierta == null)
-                return BadRequest("No existe una caja abierta para procesar la transacción.");
-
-            // 4. Recalcular parámetros y bonificación en servidor por seguridad[cite: 6]
-            var parametros = await _context.ParametroNegocios.FirstOrDefaultAsync(p => p.IdParametro == 1);
-            decimal precioExamen = parametros?.PrecioExamen ?? 250.00m;
-            int diasVigencia = parametros?.VigenciaBonificacion ?? 30;
-
-            bool aplicaBonificacion = false;
-            var ultimaReceta = await _context.Receta
-                .Where(r => r.IdCliente == ClienteId)
-                .OrderByDescending(r => r.Fecha)
-                .FirstOrDefaultAsync();
-
-            if (ultimaReceta != null)
-            {
-                DateTime fechaReceta = ultimaReceta.Fecha.ToDateTime(TimeOnly.MinValue);
-                if ((DateTime.Today - fechaReceta).TotalDays <= diasVigencia)
-                {
-                    aplicaBonificacion = true;
-                }
-            }
-
-            decimal costoExamenNeto = 0;
-            if (IncluyeExamen && !aplicaBonificacion)
-            {
-                costoExamenNeto = precioExamen;
-            }
-
-            // HU-09.3 (regla única): si la receta NO está vigente, un
-            // examen ya pagado dentro de la vigencia se descuenta de
-            // esta compra y se marca usado. Si la receta sí está
-            // vigente el examen ya es gratis y el crédito se conserva.
-            Venta? ventaCreditoExamen = null;
-            decimal creditoExamen = 0m;
+            // HU-09.3: si no hay receta interna vigente, un examen ya pagado
+            // dentro de la vigencia se descuenta de esta compra.
             if (!aplicaBonificacion)
             {
-                ventaCreditoExamen = await CreditoExamenDisponibleAsync(ClienteId, diasVigencia);
-                if (ventaCreditoExamen != null)
-                    creditoExamen = precioExamen;
+                var credito = await CreditoExamenDisponibleAsync(idCliente, diasVigencia);
+                tieneCreditoExamen = credito != null;
+                folioCredito = credito?.FolioVenta;
+            }
+        }
+
+        return new JsonResult(new {
+            success = true,
+            precioExamen = precioExamen,
+            aplicaBonificacion = aplicaBonificacion,
+            tieneCreditoExamen = tieneCreditoExamen,
+            origenBonificacion = aplicaBonificacion ? "receta" : (tieneCreditoExamen ? "credito" : null),
+            folioCredito = folioCredito
+        });
+    }
+
+    // =========================================================================
+    // HANDLER AJAX: Alta rápida de cliente desde la venta (HU-09.1).
+    // Solo nombre y teléfono; si el teléfono ya existe devuelve ese
+    // cliente en lugar de duplicarlo. (Restaurado de la versión original.)
+    // =========================================================================
+    public async Task<IActionResult> OnPostCrearClienteRapidoAsync(string nombre, string? telefono)
+    {
+        if (string.IsNullOrWhiteSpace(nombre))
+            return new JsonResult(new { success = false, message = "El nombre del cliente es obligatorio." });
+
+        nombre = nombre.Trim();
+        telefono = string.IsNullOrWhiteSpace(telefono) ? null : telefono.Trim();
+
+        if (telefono != null && (telefono.Length != 10 || !telefono.All(char.IsDigit)))
+            return new JsonResult(new { success = false, message = "El teléfono debe tener 10 dígitos." });
+
+        if (telefono != null)
+        {
+            var existente = await _context.Clientes.FirstOrDefaultAsync(c => c.Telefono == telefono);
+            if (existente != null)
+                return new JsonResult(new { success = true, id = existente.IdCliente, nombre = existente.Nombre, telefono = existente.Telefono, mensaje = "Ya existía un cliente con ese teléfono; se seleccionó ese cliente." });
+        }
+
+        var cliente = new Cliente { Nombre = nombre, Telefono = telefono, AvisoPrivacidad = false };
+        _context.Clientes.Add(cliente);
+        await _context.SaveChangesAsync();
+        return new JsonResult(new { success = true, id = cliente.IdCliente, nombre = cliente.Nombre, telefono = cliente.Telefono ?? "", mensaje = "Cliente creado." });
+    }
+
+    private async Task CargarDatosPantallaAsync()
+    {
+        CajaAbierta = await _context.CajaTurno
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Estado == "Abierta");
+
+        var param = await _context.ParametroNegocios.AsNoTracking().FirstOrDefaultAsync();
+        PrecioExamenActual = param?.PrecioExamen ?? 250m;
+        VigenciaBonificacionDias = param?.VigenciaBonificacion ?? 30;
+
+        ClientesList = await _context.Clientes
+            .AsNoTracking()
+            .OrderBy(c => c.Nombre)
+            .ToListAsync();
+
+        ProductosDisponibles = await _context.Productos
+            .AsNoTracking()
+            .Include(p => p.IdCategoriaNavigation)
+            .Where(p => p.Activo && p.FechaBaja == null && p.Existencia > 0)
+            .OrderBy(p => p.Nombre)
+            .ToListAsync();
+
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        PromocionesVigentes = await _context.Promociones
+            .AsNoTracking()
+            .Include(pr => pr.IdProductos)
+            .Where(pr => pr.FechaInicio <= hoy && pr.FechaFin >= hoy)
+            .ToListAsync();
+
+        PedidosConSaldo = await _context.Pedidos
+            .AsNoTracking()
+            .Include(p => p.IdClienteNavigation)
+            .Where(p => p.SaldoPendiente > 0 && p.Estado != "Cancelado")
+            .OrderByDescending(p => p.FolioPedido)
+            .ToListAsync();
+
+        ReparacionesPorCobrar = await _context.Reparaciones
+            .AsNoTracking()
+            .Include(r => r.IdClienteNavigation)
+            .Where(r => r.PrecioEstimado > 0)
+            .OrderByDescending(r => r.FolioReparacion)
+            .Take(50)
+            .ToListAsync();
+    }
+
+    public async Task<IActionResult> OnPostRegistrarVentaAsync()
+    {
+        if (!TryObtenerIdEmpleado(out int empleadoId))
+            return RedirectToPage("/login");
+
+        var caja = await _context.CajaTurno.FirstOrDefaultAsync(c => c.Estado == "Abierta");
+        if (caja == null)
+        {
+            TempData["ErrorMessage"] = "Debes abrir un turno de caja antes de registrar ventas o cobros.";
+            return RedirectToPage("/Index");
+        }
+
+        // V11 (decisión 7a): guardar el estado del formulario para
+        // rehidratarlo si el POST falla (antes el redirect vaciaba el
+        // carrito). En éxito se borran estas claves.
+        await GuardarEstadoParaRehidratarAsync();
+
+        if (IdCliente <= 0 || !await _context.Clientes.AnyAsync(c => c.IdCliente == IdCliente))
+        {
+            TempData["ErrorMessage"] = "Selecciona un cliente válido.";
+            return RedirectToPage();
+        }
+
+        List<CarritoItemDto> itemsCarrito;
+        List<PagoItemDto> pagosLista;
+        try
+        {
+            itemsCarrito = JsonSerializer.Deserialize<List<CarritoItemDto>>(CarritoJson,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+            pagosLista = JsonSerializer.Deserialize<List<PagoItemDto>>(PagosJson,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+        }
+        catch
+        {
+            TempData["ErrorMessage"] = "Formato inválido en carrito o pagos.";
+            return RedirectToPage();
+        }
+
+        // V7 (ERR-11): validar formas de pago y referencias en el servidor
+        // (copiado del original, ProcesarVenta): whitelist de formas, cada
+        // monto > 0 y referencia obligatoria para Tarjeta/Transferencia.
+        // Se valida ANTES del filtro por monto para no descartar en silencio
+        // líneas inválidas.
+        var formasValidas = new HashSet<string> { "Efectivo", "Tarjeta", "Transferencia" };
+        foreach (var p in pagosLista)
+        {
+            if (string.IsNullOrWhiteSpace(p.FormaPago) || !formasValidas.Contains(p.FormaPago))
+            {
+                TempData["ErrorMessage"] = $"Forma de pago inválida: {p.FormaPago}.";
+                return RedirectToPage();
+            }
+            if (p.Monto <= 0m)
+            {
+                TempData["ErrorMessage"] = "Cada pago debe ser mayor a $0.00.";
+                return RedirectToPage();
+            }
+            if ((p.FormaPago == "Tarjeta" || p.FormaPago == "Transferencia") && string.IsNullOrWhiteSpace(p.Referencia))
+            {
+                TempData["ErrorMessage"] = $"El pago con {p.FormaPago} necesita su referencia (autorización o folio).";
+                return RedirectToPage();
+            }
+        }
+
+        itemsCarrito = itemsCarrito.Where(i => i.IdProducto > 0 && i.Cantidad > 0).ToList();
+        pagosLista = pagosLista.Where(p => p.Monto > 0).ToList();
+
+        // V9 (ERR-3): agrupar duplicados por producto antes de validar e
+        // insertar (UNIQUE uq_detalle_venta folioVenta+idProducto). La
+        // cantidad agrupada es la que se valida contra el stock.
+        itemsCarrito = itemsCarrito
+            .GroupBy(i => i.IdProducto)
+            .Select(g => new CarritoItemDto
+            {
+                IdProducto = g.Key,
+                Cantidad = g.Sum(x => x.Cantidad),
+                IdPromocion = g.Select(x => x.IdPromocion).FirstOrDefault(x => x.HasValue)
+            })
+            .ToList();
+
+        if (!itemsCarrito.Any() && !CobrarExamen)
+        {
+            TempData["ErrorMessage"] = "Agrega al menos un producto o marca el cobro de examen visual.";
+            return RedirectToPage();
+        }
+
+        if (!pagosLista.Any())
+        {
+            TempData["ErrorMessage"] = "Debes especificar al menos una forma de pago.";
+            return RedirectToPage();
+        }
+
+        var param = await _context.ParametroNegocios.AsNoTracking().FirstOrDefaultAsync();
+        decimal precioExamen = param?.PrecioExamen ?? 250m;
+        int vigenciaBonif = param?.VigenciaBonificacion ?? 30;
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+
+        var idsProductos = itemsCarrito.Select(i => i.IdProducto).Distinct().ToList();
+        var productosDb = await _context.Productos
+            .Where(p => idsProductos.Contains(p.IdProducto))
+            .ToDictionaryAsync(p => p.IdProducto);
+
+        var promosDb = await _context.Promociones
+            .Include(pr => pr.IdProductos)
+            .Where(pr => pr.FechaInicio <= hoy && pr.FechaFin >= hoy)
+            .ToDictionaryAsync(pr => pr.IdPromocion);
+
+        decimal subtotalProductos = 0m;
+        decimal descuentoPromos = 0m;
+        var detallesAInsertar = new List<DetalleVenta>();
+
+        foreach (var item in itemsCarrito)
+        {
+            if (!productosDb.TryGetValue(item.IdProducto, out var prod))
+            {
+                TempData["ErrorMessage"] = $"Producto #{item.IdProducto} no encontrado.";
+                return RedirectToPage();
             }
 
-            // 5. Validar y agrupar el carrito antes de escribir nada.
-            // Un mismo producto dos veces en el carrito se agrupa en una sola
-            // línea (UNIQUE folioVenta+idProducto en detalle_venta).
-            var itemsAgrupados = Items
-                .GroupBy(i => i.ProductoId)
-                .Select(g => new ItemVentaDto
+            // V10 (ERR-6): no vender productos dados de baja (mismo criterio
+            // que la carga del modal y que cotización).
+            if (!prod.Activo || prod.FechaBaja != null)
+            {
+                TempData["ErrorMessage"] = $"El producto '{prod.Nombre}' está dado de baja.";
+                return RedirectToPage();
+            }
+
+            if (prod.Existencia < item.Cantidad)
+            {
+                TempData["ErrorMessage"] = $"Stock insuficiente para '{prod.Nombre}'. Disponible: {prod.Existencia}.";
+                return RedirectToPage();
+            }
+
+            decimal brutoLinea = decimal.Round(prod.Precio * item.Cantidad, 2);
+            decimal descLinea = 0m;
+
+            if (item.IdPromocion.HasValue && promosDb.TryGetValue(item.IdPromocion.Value, out var promo))
+            {
+                bool aplicaAProducto = !promo.IdProductos.Any() || promo.IdProductos.Any(p => p.IdProducto == prod.IdProducto);
+                if (aplicaAProducto)
                 {
-                    ProductoId = g.Key,
-                    Cantidad = g.Sum(x => x.Cantidad)
-                })
+                    if (promo.TipoPromocion == "Porcentaje")
+                    {
+                        descLinea = decimal.Round(brutoLinea * ((promo.PorcentajePromo ?? 0m) / 100m), 2);
+                    }
+                    else if (promo.TipoPromocion == "MontoFijo")
+                    {
+                        descLinea = Math.Min(brutoLinea, decimal.Round((promo.PorcentajePromo ?? 0m) * item.Cantidad, 2));
+                    }
+                    else if (promo.TipoPromocion == "Paquete" && promo.PorcentajePromo < prod.Precio)
+                    {
+                        descLinea = decimal.Round((prod.Precio - (promo.PorcentajePromo ?? 0m)) * item.Cantidad, 2);
+                    }
+                }
+            }
+
+            decimal subtotalLinea = decimal.Round(brutoLinea - descLinea, 2);
+            subtotalProductos += brutoLinea;
+            descuentoPromos += descLinea;
+
+            detallesAInsertar.Add(new DetalleVenta
+            {
+                IdProducto = prod.IdProducto,
+                Cantidad = item.Cantidad,
+                PrecioUnitario = prod.Precio,
+                Descuento = descLinea,
+                Subtotal = subtotalLinea
+            });
+        }
+
+        // V4 (HU-12.2): promociones automáticas. El servidor calcula la mejor
+        // promo vigente con PromocionService y aplica la mayor entre la
+        // automática y la suma de las manuales por línea; si gana la
+        // automática, se reparte proporcionalmente entre líneas (original).
+        if (detallesAInsertar.Any())
+        {
+            var lineasPromo = itemsCarrito
+                .Select(i => (i.IdProducto, productosDb[i.IdProducto].Precio, i.Cantidad))
                 .ToList();
-
-            if (itemsAgrupados.Any(i => i.Cantidad <= 0))
-                return BadRequest("La cantidad de cada producto debe ser mayor a 0.");
-
-            // Cargar y validar todos los productos primero: precio, stock y baja lógica.
-            var productos = new Dictionary<int, Producto>();
-            decimal totalProductos = 0;
-            foreach (var item in itemsAgrupados)
+            var resultadoPromoAuto = await _promociones.CalcularDescuentoAsync(lineasPromo, hoy);
+            if (resultadoPromoAuto.DescuentoTotal > descuentoPromos)
             {
-                var producto = await _context.Productos.FindAsync(item.ProductoId);
-                if (producto == null)
-                    return BadRequest($"Producto no encontrado: {item.ProductoId}.");
-                if (!producto.Activo) // HU-03 (81c2742): baja lógica, no se vende
-                    return BadRequest($"El producto {producto.Nombre} está dado de baja.");
-                if ((producto.Existencia ?? 0) < item.Cantidad)
-                    return BadRequest($"Stock insuficiente para el producto: {producto.Nombre}.");
-
-                productos[item.ProductoId] = producto;
-                totalProductos += producto.Precio * item.Cantidad;
+                decimal autoTotal = resultadoPromoAuto.DescuentoTotal;
+                decimal asignado = 0m;
+                for (int idx = 0; idx < detallesAInsertar.Count; idx++)
+                {
+                    var det = detallesAInsertar[idx];
+                    decimal brutoLinea = decimal.Round(det.PrecioUnitario * det.Cantidad, 2);
+                    decimal descLineaAuto;
+                    if (idx == detallesAInsertar.Count - 1)
+                        descLineaAuto = autoTotal - asignado;
+                    else
+                        descLineaAuto = subtotalProductos > 0m
+                            ? decimal.Round(autoTotal * brutoLinea / subtotalProductos, 2)
+                            : 0m;
+                    asignado += descLineaAuto;
+                    det.Descuento = descLineaAuto;
+                    det.Subtotal = decimal.Round(brutoLinea - descLineaAuto, 2);
+                }
+                descuentoPromos = autoTotal;
             }
+        }
 
-            // 5b. HU-12.2: promociones vigentes, calculadas en el servidor.
-            var lineasPromo = itemsAgrupados
-                .Select(i => (i.ProductoId, productos[i.ProductoId].Precio, i.Cantidad))
-                .ToList();
-            var resultadoPromo = await _promociones.CalcularDescuentoAsync(lineasPromo, DateOnly.FromDateTime(DateTime.Today));
-            decimal descuentoPromo = resultadoPromo.DescuentoTotal;
+        // Validación de bonificación de examen (decisión 1c: AMBAS — receta
+        // interna vigente primero; si no hay, crédito de examen pagado
+        // HU-09.3, que se marca como usado al cobrar).
+        decimal bonificacionExamenAplicada = 0m;
+        Venta? ventaCreditoUsado = null;
+        if (AplicarBonificacionExamen && itemsCarrito.Any())
+        {
+            var fechaLimite = hoy.AddDays(-vigenciaBonif);
+            bool tieneRecetaInterna = await _context.Receta
+                .AnyAsync(r => r.IdCliente == IdCliente && !r.RecetaExterna && r.Fecha >= fechaLimite);
 
-            // 5c. HU-12.3: descuento manual. Solo vale si existe una
-            // autorización Aprobada y sin usar del tipo Descuento.
-            decimal descuentoManual = 0m;
-            if (IdAutorizacionDescuento != null)
+            if (!tieneRecetaInterna)
             {
-                var aut = await _autorizaciones.ObtenerAprobadaAsync(IdAutorizacionDescuento.Value, AutorizacionService.Acciones.Descuento);
-                if (aut == null)
-                    return BadRequest("La autorización de descuento no es válida o ya se usó.");
-
-                if (string.IsNullOrWhiteSpace(DescuentoManualTipo) || DescuentoManualValor <= 0)
-                    return BadRequest("Faltan los datos del descuento manual autorizado.");
-
-                decimal baseManual = totalProductos - descuentoPromo;
-                if (DescuentoManualTipo == "Porcentaje")
+                ventaCreditoUsado = await CreditoExamenDisponibleAsync(IdCliente, vigenciaBonif);
+                if (ventaCreditoUsado == null)
                 {
-                    if (DescuentoManualValor > 100)
-                        return BadRequest("El descuento manual por porcentaje no puede pasar del 100%.");
-                    descuentoManual = Math.Round(baseManual * DescuentoManualValor / 100m, 2);
-                }
-                else if (DescuentoManualTipo == "Monto")
-                {
-                    descuentoManual = Math.Min(DescuentoManualValor, baseManual);
-                }
-                else
-                {
-                    return BadRequest("Tipo de descuento manual inválido.");
+                    TempData["ErrorMessage"] = $"El cliente no cuenta con receta interna vigente ni con un examen pagado sin usar en los últimos {vigenciaBonif} días para aplicar bonificación.";
+                    return RedirectToPage();
                 }
             }
 
-            decimal descuentoLineas = descuentoPromo + descuentoManual;
-            decimal totalACobrar = totalProductos - descuentoLineas - creditoExamen + costoExamenNeto;
-            if (totalACobrar < 0)
-                totalACobrar = 0;
+            bonificacionExamenAplicada = precioExamen;
+        }
 
-            // 5d. HU-12.1: validar los pagos contra el total del servidor.
-            var formasValidas = new HashSet<string> { "Efectivo", "Tarjeta", "Transferencia" };
-            string formaPagoResumen;
-            decimal efectivoRecibidoTotal = 0m;
-            decimal cambioTotal = 0m;
-            List<PagoVentaDto> pagosValidos;
+        decimal cargoExamen = CobrarExamen ? precioExamen : 0m;
 
-            if (Pagos == null || Pagos.Count == 0)
+        // V5a (HU-12.3): descuento manual por porcentaje o monto. El % se
+        // calcula sobre (subtotal de productos − promociones), como el original.
+        if (DescuentoManualTipo != "Monto" && DescuentoManualTipo != "Porcentaje")
+        {
+            TempData["ErrorMessage"] = "Tipo de descuento manual inválido.";
+            return RedirectToPage();
+        }
+        decimal baseDescManual = Math.Max(0m, subtotalProductos - descuentoPromos);
+        decimal descManual = 0m;
+        if (DescuentoManualMonto > 0m)
+        {
+            if (DescuentoManualTipo == "Porcentaje")
             {
-                formaPagoResumen = string.IsNullOrEmpty(FormaPago) ? "Efectivo" : FormaPago;
-                if (!formasValidas.Contains(formaPagoResumen))
-                    return BadRequest("Forma de pago inválida.");
-
-                pagosValidos = new List<PagoVentaDto>
+                if (DescuentoManualMonto > 100m)
                 {
-                    new PagoVentaDto { FormaPago = formaPagoResumen, Monto = totalACobrar }
-                };
-
-                if (formaPagoResumen == "Efectivo")
-                {
-                    efectivoRecibidoTotal = EfectivoRecibido ?? totalACobrar;
-                    if (efectivoRecibidoTotal < totalACobrar)
-                        return BadRequest("El efectivo recibido es menor que el total a cobrar.");
-                    cambioTotal = efectivoRecibidoTotal - totalACobrar;
-                    pagosValidos[0].EfectivoRecibido = efectivoRecibidoTotal;
+                    TempData["ErrorMessage"] = "El descuento manual por porcentaje no puede pasar del 100%.";
+                    return RedirectToPage();
                 }
+                descManual = decimal.Round(baseDescManual * (DescuentoManualMonto / 100m), 2);
             }
             else
             {
-                pagosValidos = Pagos;
-                decimal sumaPagos = 0m;
-                decimal sumaEfectivo = 0m;
-                foreach (var p in pagosValidos)
-                {
-                    if (!formasValidas.Contains(p.FormaPago))
-                        return BadRequest($"Forma de pago inválida: {p.FormaPago}.");
-                    if (p.Monto <= 0)
-                        return BadRequest("Cada pago debe ser mayor a $0.00.");
-                    if ((p.FormaPago == "Tarjeta" || p.FormaPago == "Transferencia") && string.IsNullOrWhiteSpace(p.Referencia))
-                        return BadRequest($"El pago con {p.FormaPago} necesita su referencia (autorización o folio).");
-                    sumaPagos += p.Monto;
-                    if (p.FormaPago == "Efectivo")
-                    {
-                        decimal recibido = p.EfectivoRecibido ?? p.Monto;
-                        if (recibido < p.Monto)
-                            return BadRequest("El efectivo recibido de una línea no puede ser menor que su monto.");
-                        sumaEfectivo += p.Monto;
-                        efectivoRecibidoTotal += recibido;
-                    }
-                }
-                if (Math.Abs(sumaPagos - totalACobrar) > 0.01m)
-                    return BadRequest($"La suma de los pagos (${sumaPagos:0.00}) no coincide con el total a cobrar (${totalACobrar:0.00}).");
-                cambioTotal = efectivoRecibidoTotal - sumaEfectivo;
-                formaPagoResumen = pagosValidos.Count == 1 ? pagosValidos[0].FormaPago : "Combinado";
-            }
-
-            // 6. Ejecutar transacción atómica: 1 Venta + N DetalleVenta[cite: 6]
-            using var transaction = await _context.Database.BeginTransactionAsync();
-            try
-            {
-                var nuevaVenta = new Venta
-                {
-                    IdCliente = ClienteId,
-                    // Fase 1: se conserva IdProducto con el primer producto del
-                    // carrito para no romper Index/Corte. Se elimina en fase 2.
-                    IdProducto = itemsAgrupados[0].ProductoId,
-                    Total = totalACobrar,
-                    // Descuento total aplicado (promociones + manual + crédito
-                    // de examen). Invariante:
-                    // Total = SUM(subtotal - descuento de línea) + examen - crédito.
-                    Descuento = descuentoLineas + creditoExamen,
-                    EfectivoRecibido = efectivoRecibidoTotal > 0 ? efectivoRecibidoTotal : null,
-                    Cambio = cambioTotal > 0 ? cambioTotal : null,
-                    IdCajaTurno = cajaAbierta.IdCajaTurno,
-                    Fecha = DateOnly.FromDateTime(DateTime.Today),
-                    IdEmpleado = idEmpleadoActual,
-                    FormaPago = formaPagoResumen,
-                    ExamenComprado = IncluyeExamen
-                };
-                _context.Venta.Add(nuevaVenta);
-                await _context.SaveChangesAsync(); // aquí se genera FolioVenta
-
-                // Repartir el descuento de líneas entre los productos, en
-                // proporción a su subtotal (la última línea absorbe el redondeo).
-                decimal descuentoAsignado = 0m;
-                for (int idx = 0; idx < itemsAgrupados.Count; idx++)
-                {
-                    var item = itemsAgrupados[idx];
-                    var producto = productos[item.ProductoId];
-                    decimal subtotalLinea = producto.Precio * item.Cantidad;
-                    decimal descuentoLinea;
-                    if (idx == itemsAgrupados.Count - 1)
-                        descuentoLinea = descuentoLineas - descuentoAsignado;
-                    else
-                        descuentoLinea = totalProductos > 0
-                            ? Math.Round(descuentoLineas * subtotalLinea / totalProductos, 2)
-                            : 0m;
-                    descuentoAsignado += descuentoLinea;
-
-                    _context.DetalleVenta.Add(new DetalleVenta
-                    {
-                        FolioVenta = nuevaVenta.FolioVenta,
-                        IdProducto = item.ProductoId,
-                        Cantidad = item.Cantidad,
-                        PrecioUnitario = producto.Precio,
-                        Subtotal = subtotalLinea,
-                        Descuento = descuentoLinea
-                    });
-
-                    // Descontar la cantidad exacta del inventario
-                    producto.Existencia -= item.Cantidad;
-                }
-
-                // HU-12.1: guardar cada pago con su forma y referencia.
-                foreach (var p in pagosValidos)
-                {
-                    _context.PagoVenta.Add(new PagoVenta
-                    {
-                        FolioVenta = nuevaVenta.FolioVenta,
-                        FormaPago = p.FormaPago,
-                        Monto = p.Monto,
-                        Referencia = string.IsNullOrWhiteSpace(p.Referencia) ? null : p.Referencia.Trim()
-                    });
-                }
-
-                // HU-09.3: el crédito de examen queda usado y no se puede reutilizar.
-                if (ventaCreditoExamen != null)
-                    ventaCreditoExamen.CreditoExamenUsado = true;
-
-                // HU-12.3: la autorización de descuento queda usada.
-                if (IdAutorizacionDescuento != null)
-                    await _autorizaciones.MarcarUsadaAsync(IdAutorizacionDescuento.Value);
-
-                // HU-12.5: ticket de la venta (se consulta en /Ticket).
-                _context.Tickets.Add(new Ticket { FolioVenta = nuevaVenta.FolioVenta });
-
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                return new JsonResult(new
-                {
-                    success = true,
-                    mensaje = "Venta registrada y stock actualizado correctamente.",
-                    folioVenta = nuevaVenta.FolioVenta,
-                    montoCobrado = nuevaVenta.Total,
-                    descuento = nuevaVenta.Descuento,
-                    cambio = cambioTotal
-                });
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                return BadRequest($"Error en la transacción: {ex.InnerException?.Message ?? ex.Message}");
+                descManual = Math.Min(decimal.Round(DescuentoManualMonto, 2), baseDescManual);
             }
         }
+
+        // Autorización obligatoria si hay descuento manual
+        int? encargadoAutorizaId = null;
+        if (descManual > 0m)
+        {
+            if (string.IsNullOrWhiteSpace(MotivoDescuentoManual))
+            {
+                TempData["ErrorMessage"] = "Debes indicar el motivo del descuento manual.";
+                return RedirectToPage();
+            }
+
+            var resAuth = await _authService.ValidarOConsumirAutorizacionAsync(
+                idEmpleadoSolicita: empleadoId,
+                esEncargadoActual: User.IsInRole("Encargado"),
+                tipoAccion: "Descuento Manual en Venta",
+                folioReferencia: $"Cliente-{IdCliente}",
+                motivo: MotivoDescuentoManual.Trim(),
+                detalle: $"Descuento manual {(DescuentoManualTipo == "Porcentaje" ? $"{DescuentoManualMonto:0.##}% " : "")}por ${descManual:0.00}",
+                usuarioEncargado: EncargadoUsuario,
+                contrasenaEncargado: EncargadoContrasena,
+                idAutorizacionPrevia: IdAutorizacionAprobada);
+
+            if (!resAuth.Autorizado)
+            {
+                TempData["ErrorMessage"] = resAuth.Mensaje;
+                return RedirectToPage();
+            }
+
+            encargadoAutorizaId = resAuth.IdEncargadoAutoriza;
+        }
+
+        decimal totalDescuentos = decimal.Round(descuentoPromos + bonificacionExamenAplicada + descManual, 2);
+        decimal totalFinal = decimal.Round(subtotalProductos + cargoExamen - totalDescuentos, 2);
+
+        if (totalFinal < 0m)
+        {
+            TempData["ErrorMessage"] = "El descuento total no puede superar el importe de la venta.";
+            return RedirectToPage();
+        }
+
+        decimal sumaPagos = decimal.Round(pagosLista.Sum(p => p.Monto), 2);
+        if (Math.Abs(sumaPagos - totalFinal) > 0.01m)
+        {
+            TempData["ErrorMessage"] = $"La suma de los pagos (${sumaPagos:0.00}) no coincide con el total a cobrar (${totalFinal:0.00}).";
+            return RedirectToPage();
+        }
+
+        // V6 (ERR-10): efectivo recibido y cambio (original .cs L520-524).
+        // Por línea de Efectivo el recibido es el que mandó el cliente o,
+        // si no mandó, el monto de la línea (sin cambio). El cambio es lo
+        // recibido en efectivo menos lo cobrado en efectivo.
+        decimal efectivoRecibidoTotal = 0m;
+        decimal sumaEfectivo = 0m;
+        foreach (var p in pagosLista)
+        {
+            if (p.FormaPago == "Efectivo")
+            {
+                decimal recibido = p.EfectivoRecibido ?? p.Monto;
+                if (recibido < p.Monto)
+                {
+                    TempData["ErrorMessage"] = "El efectivo recibido de una línea no puede ser menor que su monto.";
+                    return RedirectToPage();
+                }
+                sumaEfectivo += p.Monto;
+                efectivoRecibidoTotal += recibido;
+            }
+        }
+        decimal cambioTotal = efectivoRecibidoTotal - sumaEfectivo;
+
+        string formaPagoResumen = pagosLista.Count == 1 ? pagosLista[0].FormaPago : "Combinado";
+
+        using var tx = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            // La Venta exige IdProducto (NOT NULL). Venta con productos -> primer
+            // producto del carrito; venta solo de examen (carrito vacío) -> el
+            // producto genérico 'Anticipo pedido' ($0, ver script_bd.sql).
+            int idProductoVenta = itemsCarrito.Any()
+                ? itemsCarrito[0].IdProducto
+                : (await _context.Productos.AsNoTracking().FirstOrDefaultAsync(p => p.Nombre == "Anticipo pedido"))?.IdProducto ?? 0;
+
+            var venta = new Venta
+            {
+                IdCajaTurno = caja.IdCajaTurno,
+                IdCliente = IdCliente,
+                IdEmpleado = empleadoId,
+                IdProducto = idProductoVenta,
+                Fecha = DateOnly.FromDateTime(DateTime.Now),
+                FormaPago = formaPagoResumen,
+                Descuento = totalDescuentos,
+                Total = totalFinal,
+                EfectivoRecibido = efectivoRecibidoTotal > 0 ? efectivoRecibidoTotal : null,
+                Cambio = cambioTotal > 0 ? cambioTotal : null,
+                ExamenComprado = CobrarExamen,
+                Estado = "Activa"
+            };
+
+            _context.Venta.Add(venta);
+            await _context.SaveChangesAsync();
+
+            foreach (var det in detallesAInsertar)
+            {
+                det.FolioVenta = venta.FolioVenta;
+                _context.DetalleVenta.Add(det);
+
+                var prod = productosDb[det.IdProducto];
+                prod.Existencia -= det.Cantidad;
+            }
+
+            foreach (var p in pagosLista)
+            {
+                _context.PagoVenta.Add(new PagoVenta
+                {
+                    FolioVenta = venta.FolioVenta,
+                    FormaPago = p.FormaPago,
+                    Monto = decimal.Round(p.Monto, 2),
+                    Referencia = string.IsNullOrWhiteSpace(p.Referencia) ? null : p.Referencia.Trim()
+                });
+            }
+
+            _context.Tickets.Add(new Ticket { FolioVenta = venta.FolioVenta });
+
+            // V3 (HU-09.3): si la bonificación vino del crédito de examen
+            // pagado, se marca como usado para que no se vuelva a descontar.
+            if (ventaCreditoUsado != null)
+            {
+                ventaCreditoUsado.CreditoExamenUsado = true;
+            }
+
+            if (descManual > 0m && encargadoAutorizaId.HasValue)
+            {
+                _authService.RegistrarBitacoraSinGuardar(
+                    idEmpleado: empleadoId,
+                    idEncargado: encargadoAutorizaId.Value,
+                    tipoAccion: "Descuento Manual en Venta",
+                    folioReferencia: venta.FolioVenta.ToString(),
+                    cambioRealizado: $"Descuento manual de ${descManual:0.00} aplicado en venta #{venta.FolioVenta}.",
+                    motivo: MotivoDescuentoManual!.Trim());
+            }
+
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            // Venta registrada: se vuelve a la misma página y se muestra el
+            // modal de venta exitosa con el folio (lleva el enlace al ticket,
+            // por eso es modal y no toast). El toast de éxito no se usa aquí.
+            // V11: la venta sí se cobró, así que se borra el estado guardado
+            // para rehidratar (no debe repintarse el carrito ya cobrado).
+            TempData.Remove("CarritoRehidratar");
+            TempData.Remove("PagosRehidratar");
+            TempData.Remove("ClienteRehidratar");
+            TempData.Remove("FormularioRehidratar");
+            TempData["VentaExitosaFolio"] = venta.FolioVenta.ToString();
+            TempData["VentaExitosaTotal"] = totalFinal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            return RedirectToPage();
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            TempData["ErrorMessage"] = $"Error al procesar la venta: {ex.Message}";
+            return RedirectToPage();
+        }
+    }
+
+    public async Task<IActionResult> OnPostCobrarServicioAsync()
+    {
+        if (!TryObtenerIdEmpleado(out int empleadoId))
+            return RedirectToPage("/login");
+
+        var caja = await _context.CajaTurno.FirstOrDefaultAsync(c => c.Estado == "Abierta");
+        if (caja == null)
+        {
+            TempData["ErrorMessage"] = "Debes abrir un turno de caja antes de cobrar.";
+            return RedirectToPage("/Index");
+        }
+
+        if (MontoAbonoServicio <= 0m)
+        {
+            TempData["ErrorMessage"] = "El monto a cobrar debe ser mayor a $0.00.";
+            return RedirectToPage();
+        }
+
+        using var tx = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            int clienteId;
+            string concepto;
+
+            if (TipoCobroServicio == "Pedido")
+            {
+                var pedido = await _context.Pedidos.FirstOrDefaultAsync(p => p.FolioPedido == FolioServicio);
+                if (pedido == null || pedido.SaldoPendiente <= 0m)
+                {
+                    TempData["ErrorMessage"] = "El pedido no existe o ya no tiene saldo pendiente.";
+                    return RedirectToPage();
+                }
+
+                if (MontoAbonoServicio > pedido.SaldoPendiente)
+                {
+                    TempData["ErrorMessage"] = $"El abono (${MontoAbonoServicio:0.00}) supera el saldo pendiente (${pedido.SaldoPendiente:0.00}).";
+                    return RedirectToPage();
+                }
+
+                pedido.Anticipo = true;
+                pedido.AnticipoTotal = decimal.Round((pedido.AnticipoTotal ?? 0m) + MontoAbonoServicio, 2);
+                pedido.SaldoPendiente = decimal.Round(pedido.SaldoPendiente - MontoAbonoServicio, 2);
+                clienteId = pedido.IdCliente;
+                concepto = $"Abono / Liquidación Pedido #{pedido.FolioPedido}";
+
+                _context.HistorialPedido.Add(new HistorialPedido
+                {
+                    FolioPedido = pedido.FolioPedido,
+                    IdEmpleado = empleadoId,
+                    Estado = pedido.Estado,
+                    FechaCambio = DateTime.Now,
+                    Comentario = $"Cobro en caja por ${MontoAbonoServicio:0.00} ({FormaPagoServicio}). Saldo restante: ${pedido.SaldoPendiente:0.00}."
+                });
+            }
+            else
+            {
+                var rep = await _context.Reparaciones.FirstOrDefaultAsync(r => r.FolioReparacion == FolioServicio);
+                if (rep == null)
+                {
+                    TempData["ErrorMessage"] = "La orden de reparación no existe.";
+                    return RedirectToPage();
+                }
+
+                clienteId = rep.IdCliente;
+                concepto = $"Cobro Reparación #{rep.FolioReparacion}";
+            }
+
+            // La Venta exige IdProducto (NOT NULL): cobro de servicio sin producto
+            // real -> genérico 'Anticipo pedido' ($0) o 'Reparación' ($0).
+            string nombreGenerico = concepto.StartsWith("Cobro Reparación") ? "Reparación" : "Anticipo pedido";
+            int idProductoGenerico = (await _context.Productos.AsNoTracking().FirstOrDefaultAsync(p => p.Nombre == nombreGenerico))?.IdProducto ?? 0;
+
+            var venta = new Venta
+            {
+                IdCajaTurno = caja.IdCajaTurno,
+                IdCliente = clienteId,
+                IdEmpleado = empleadoId,
+                IdProducto = idProductoGenerico,
+                Fecha = DateOnly.FromDateTime(DateTime.Now),
+                FormaPago = FormaPagoServicio,
+                Descuento = 0m,
+                Total = decimal.Round(MontoAbonoServicio, 2),
+                ExamenComprado = false,
+                Estado = "Activa"
+            };
+
+            _context.Venta.Add(venta);
+            await _context.SaveChangesAsync();
+
+            _context.PagoVenta.Add(new PagoVenta
+            {
+                FolioVenta = venta.FolioVenta,
+                FormaPago = FormaPagoServicio,
+                Monto = decimal.Round(MontoAbonoServicio, 2),
+                Referencia = string.IsNullOrWhiteSpace(ReferenciaServicio) ? concepto : $"{concepto} - {ReferenciaServicio.Trim()}"
+            });
+
+            _context.Tickets.Add(new Ticket { FolioVenta = venta.FolioVenta });
+
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            TempData["SuccessMessage"] = $"{concepto} registrado por ${MontoAbonoServicio:0.00}.";
+            return RedirectToPage("/Ticket", new { folio = venta.FolioVenta });
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            TempData["ErrorMessage"] = $"Error al procesar el cobro: {ex.Message}";
+            return RedirectToPage();
+        }
+    }
+
+    // V11 (decisión 7a): el POST con redirect vaciaba el carrito. Antes de
+    // validar se guarda el estado en TempData (carrito enriquecido con
+    // nombre/precio/stock, pagos, cliente y campos del formulario); la vista
+    // lo repinta al cargar si el POST falló. En éxito se borran las claves.
+    private async Task GuardarEstadoParaRehidratarAsync()
+    {
+        TempData["PagosRehidratar"] = PagosJson;
+        TempData["FormularioRehidratar"] = JsonSerializer.Serialize(new
+        {
+            cobrarExamen = CobrarExamen,
+            aplicarBonificacion = AplicarBonificacionExamen,
+            descuentoMonto = DescuentoManualMonto,
+            descuentoTipo = DescuentoManualTipo,
+            motivoDescuento = MotivoDescuentoManual
+        });
+
+        var cliente = IdCliente > 0
+            ? await _context.Clientes.AsNoTracking().FirstOrDefaultAsync(c => c.IdCliente == IdCliente)
+            : null;
+        if (cliente != null)
+        {
+            TempData["ClienteRehidratar"] = JsonSerializer.Serialize(new
+            {
+                id = cliente.IdCliente,
+                nombre = cliente.Nombre,
+                telefono = cliente.Telefono ?? ""
+            });
+        }
+
+        try
+        {
+            var items = JsonSerializer.Deserialize<List<CarritoItemDto>>(CarritoJson,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+            var ids = items.Select(i => i.IdProducto).Distinct().ToList();
+            var prods = await _context.Productos.AsNoTracking()
+                .Where(p => ids.Contains(p.IdProducto))
+                .ToDictionaryAsync(p => p.IdProducto);
+            var enriquecido = items
+                .Where(i => i.IdProducto > 0 && i.Cantidad > 0)
+                .Select(i => new
+                {
+                    idProducto = i.IdProducto,
+                    cantidad = i.Cantidad,
+                    idPromocion = i.IdPromocion,
+                    nombre = prods.TryGetValue(i.IdProducto, out var pr) ? pr.Nombre : null,
+                    precio = prods.TryGetValue(i.IdProducto, out var pr2) ? pr2.Precio : 0m,
+                    stock = prods.TryGetValue(i.IdProducto, out var pr3) ? (pr3.Existencia ?? 0) : 0
+                })
+                .Where(x => x.nombre != null)
+                .ToList();
+            TempData["CarritoRehidratar"] = JsonSerializer.Serialize(enriquecido);
+        }
+        catch
+        {
+            TempData["CarritoRehidratar"] = CarritoJson;
+        }
+    }
+
+    private bool TryObtenerIdEmpleado(out int idEmpleado)
+    {
+        idEmpleado = 0;
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(claim, out idEmpleado) && idEmpleado > 0;
     }
 }

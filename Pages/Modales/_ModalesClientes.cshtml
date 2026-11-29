@@ -1,3 +1,5 @@
+@model Proyecto.Pages.GestionDeClientesModel
+
 <!-- Modal para Crear Cliente -->
 <div class="modal fade" id="modalCrearCliente" tabindex="-1" aria-labelledby="modalCrearClienteLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -9,17 +11,16 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label for="nombreCliente" class="form-label">Nombre Completo</label>
-                        <input type="text" id="nombreCliente" name="Nombre" class="form-control" required placeholder="Ej. Juan Pérez García" />
+                        <label asp-for="Nombre" class="form-label">Nombre Completo</label>
+                        <input asp-for="Nombre" class="form-control" required placeholder="Ej. Juan Pérez García" />
                     </div>
                     <div class="mb-3">
-                        <label for="telCliente" class="form-label">Teléfono</label>
-                        <input type="tel" id="telCliente" name="Telefono" class="form-control" maxlength="10" placeholder="Ej. 2281234567" />
+                        <label asp-for="Telefono" class="form-label">Teléfono</label>
+                        <input asp-for="Telefono" type="tel" class="form-control" maxlength="10" placeholder="Ej. 2281234567" />
                     </div>
                     <div class="form-check mb-3">
-                        <!-- El value="true" asume que tu entidad mapeó esto como booleano -->
-                        <input class="form-check-input" type="checkbox" id="avisoPrivacidad" name="AvisoPrivacidad" value="true">
-                        <label class="form-check-label" for="avisoPrivacidad">
+                        <input class="form-check-input" type="checkbox" asp-for="AvisoPrivacidad" id="chkCreateAviso" />
+                        <label class="form-check-label" for="chkCreateAviso">
                             Firmó Aviso de Privacidad
                         </label>
                     </div>
@@ -38,23 +39,23 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <form method="post" asp-page-handler="Editar">
-                <input type="hidden" id="editIdCliente" name="IdCliente" />
+                <input type="hidden" asp-for="EditId" id="editCliId" />
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold" id="modalEditarClienteLabel">Editar Cliente</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label for="editNombreCliente" class="form-label">Nombre Completo</label>
-                        <input type="text" id="editNombreCliente" name="Nombre" class="form-control" required />
+                        <label asp-for="EditNombre" class="form-label">Nombre Completo</label>
+                        <input asp-for="EditNombre" id="editCliNombre" class="form-control" required />
                     </div>
                     <div class="mb-3">
-                        <label for="editTelCliente" class="form-label">Teléfono</label>
-                        <input type="tel" id="editTelCliente" name="Telefono" class="form-control" maxlength="10" />
+                        <label asp-for="EditTelefono" class="form-label">Teléfono</label>
+                        <input asp-for="EditTelefono" id="editCliTel" type="tel" class="form-control" maxlength="10" />
                     </div>
                     <div class="form-check mb-3">
-                        <input class="form-check-input" type="checkbox" id="editAvisoPrivacidad" name="AvisoPrivacidad" value="true">
-                        <label class="form-check-label" for="editAvisoPrivacidad">
+                        <input class="form-check-input" type="checkbox" asp-for="EditAvisoPrivacidad" id="editCliAviso" />
+                        <label class="form-check-label" for="editCliAviso">
                             Firmó Aviso de Privacidad
                         </label>
                     </div>

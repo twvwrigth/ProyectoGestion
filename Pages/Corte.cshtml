@@ -5,111 +5,110 @@
 }
 
 <div class="container-fluid py-4">
-    <!-- Alertas de Error -->
-    @if (TempData["ErrorMessage"] != null)
+    @if (Model.CajaAbierta == null)
     {
-        <div class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i> @TempData["ErrorMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
+        <div class="alert alert-info">No hay ningún turno de caja abierto en este momento.</div>
     }
-
-    <div class="card shadow-sm border-0 mx-auto" style="max-width: 800px;">
-        <div class="card-header bg-primary text-white border-0 py-3">
-            <h5 class="mb-0 fw-bold"><i class="bi bi-wallet2 me-2"></i>Corte de Turno</h5>
-        </div>
-        <div class="card-body p-4">
-            <h6 class="fw-bold text-secondary mb-3">Ventas Registradas</h6>
-            <div class="row mb-4 text-center g-3">
-                <div class="col-4">
-                    <div class="p-3 border rounded bg-light">
-                        <p class="text-muted small text-uppercase mb-1">Efectivo</p>
-                        <h5 class="fw-bold text-success">$@Model.VentasEfectivo.ToString("0.00")</h5>
-                    </div>
-                </div>
-                <div class="col-4">
-                    <div class="p-3 border rounded bg-light">
-                        <p class="text-muted small text-uppercase mb-1">Tarjeta</p>
-                        <h5 class="fw-bold text-primary">$@Model.VentasTarjeta.ToString("0.00")</h5>
-                    </div>
-                </div>
-                <div class="col-4">
-                    <div class="p-3 border rounded bg-light">
-                        <p class="text-muted small text-uppercase mb-1">Transferencia</p>
-                        <h5 class="fw-bold text-info">$@Model.VentasTransferencia.ToString("0.00")</h5>
-                    </div>
-                </div>
+    else
+    {
+        <div class="card shadow-sm border-0 mx-auto" style="max-width: 800px;">
+            <div class="card-header bg-primary text-white border-0 py-3">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-wallet2 me-2"></i>Corte de Turno #@Model.CajaAbierta.IdCajaTurno</h5>
+                <p class="text-white-50 small mb-0">Verifica el efectivo físico en gaveta antes de cerrar el turno</p>
             </div>
-
-            <hr class="mb-4">
-
-            <h6 class="fw-bold text-secondary mb-3">Flujo Físico en Cajón</h6>
-            <div class="row mb-4 text-center">
-                <div class="col-4">
-                    <p class="text-muted small text-uppercase mb-1">Fondo Inicial</p>
-                    <h5 class="fw-bold">$@Model.CajaAbierta!.FondoInicial.ToString("0.00")</h5>
-                </div>
-                <div class="col-4">
-                    <p class="text-muted small text-uppercase mb-1">Mov. Manuales</p>
-                    <h5 class="fw-bold">
-                        <span class="text-success">+ $@Model.TotalEntradas.ToString("0.00")</span> <br>
-                        <span class="text-danger">- $@Model.TotalSalidas.ToString("0.00")</span>
-                    </h5>
-                </div>
-                <div class="col-4 bg-warning-subtle rounded pt-2 pb-1 border border-warning-subtle">
-                    <p class="text-dark small text-uppercase mb-1 fw-bold">Efectivo Esperado</p>
-                    <h4 class="text-dark fw-bold">$@Model.SaldoEsperado.ToString("0.00")</h4>
-                </div>
-            </div>
-
-            <hr class="mb-4">
-
-            <form method="post" asp-page-handler="CerrarTurno">
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger p-2 small mb-3"></div>
-
-                <div class="mb-4">
-                    <label for="efectivoContado" class="form-label fw-bold">¿Cuánto efectivo físico hay en caja?</label>
-                    <div class="input-group input-group-lg">
-                        <span class="input-group-text bg-white">$</span>
-                        <input type="number" id="efectivoContado" asp-for="EfectivoContado" class="form-control text-end fw-bold" step="0.01" min="0" required placeholder="0.00" />
-                    </div>
-                </div>
-
-                <div id="seccionDiferencia" class="mb-4 d-none p-3 rounded bg-warning-subtle border border-warning-subtle">
-                    <h6 class="fw-bold text-dark mb-2">¡Atención! Hay una diferencia de: <span id="montoDiferencia"></span></h6>
-                    <label for="comentarioDiferencia" class="form-label small">Por favor, justifica el motivo del sobrante o faltante:</label>
-                    <textarea id="comentarioDiferencia" asp-for="ComentarioDiferencia" class="form-control" rows="2" maxlength="500"></textarea>
-                    <span asp-validation-for="ComentarioDiferencia" class="text-danger small mt-1 d-block"></span>
-
-                    <!-- HU-03: autorización del encargado para cerrar con diferencia.
-                         Si quien cierra ya es Encargado (o Admin), se deja vacío.
-                         Si trae un folio de autorización aprobada, se pone ahí. -->
-                    @if (!User.IsInRole("Encargado") && !User.IsInRole("Admin"))
-                    {
-                    <div class="mt-3 p-2 bg-white border rounded">
-                        <small class="fw-bold d-block mb-2">Autorización del encargado (obligatoria con diferencia)</small>
-                        <div class="row g-2">
-                            <div class="col-md-4">
-                                <input type="text" class="form-control form-control-sm" name="UsuarioEncargado" placeholder="Usuario del encargado" />
-                            </div>
-                            <div class="col-md-4">
-                                <input type="password" class="form-control form-control-sm" name="ClaveEncargado" placeholder="Clave del encargado" />
-                            </div>
-                            <div class="col-md-4">
-                                <input type="number" class="form-control form-control-sm" name="IdAutorizacion" placeholder="O folio de autorización" />
-                            </div>
+            <div class="card-body p-4">
+                <h6 class="fw-bold text-secondary mb-3">Ventas Registradas</h6>
+                <div class="row mb-4 text-center g-3">
+                    <div class="col-4">
+                        <div class="p-3 border rounded bg-light">
+                            <p class="text-muted small text-uppercase mb-1">Efectivo</p>
+                            <h5 class="fw-bold text-success">$@Model.VentasEfectivo.ToString("0.00")</h5>
                         </div>
                     </div>
-                    }
+                    <div class="col-4">
+                        <div class="p-3 border rounded bg-light">
+                            <p class="text-muted small text-uppercase mb-1">Tarjeta</p>
+                            <h5 class="fw-bold text-primary">$@Model.VentasTarjeta.ToString("0.00")</h5>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-3 border rounded bg-light">
+                            <p class="text-muted small text-uppercase mb-1">Transferencia</p>
+                            <h5 class="fw-bold text-info">$@Model.VentasTransferencia.ToString("0.00")</h5>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="d-flex justify-content-between mt-5">
-                    <a asp-page="/Index" class="btn btn-light px-4">Cancelar</a>
-                    <button type="submit" class="btn btn-danger px-4 fw-bold">Confirmar Corte y Cerrar Turno</button>
+                <hr class="mb-4">
+
+                <h6 class="fw-bold text-secondary mb-3">Flujo Físico en Cajón</h6>
+                <div class="row mb-4 text-center">
+                    <div class="col-4">
+                        <p class="text-muted small text-uppercase mb-1">Fondo Inicial</p>
+                        <h5 class="fw-bold">$@Model.CajaAbierta.FondoInicial.ToString("0.00")</h5>
+                    </div>
+                    <div class="col-4">
+                        <p class="text-muted small text-uppercase mb-1">Mov. Manuales</p>
+                        <h5 class="fw-bold">
+                            <span class="text-success">+ $@Model.EntradasExtra.ToString("0.00")</span> <br>
+                            <span class="text-danger">- $@Model.SalidasExtra.ToString("0.00")</span>
+                        </h5>
+                    </div>
+                    <div class="col-4 bg-warning-subtle rounded pt-2 pb-1 border border-warning-subtle">
+                        <p class="text-dark small text-uppercase mb-1 fw-bold">Efectivo Esperado</p>
+                        <h4 class="text-dark fw-bold">$@Model.EfectivoEsperado.ToString("0.00")</h4>
+                    </div>
                 </div>
-            </form>
+
+                <hr class="mb-4">
+
+                <form method="post" asp-page-handler="CerrarCaja">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger p-2 small mb-3"></div>
+
+                    <div class="mb-4">
+                        <label for="efectivoContado" class="form-label fw-bold">¿Cuánto efectivo físico hay en caja?</label>
+                        <div class="input-group input-group-lg">
+                            <span class="input-group-text bg-white">$</span>
+                            <input type="number" id="efectivoContado" asp-for="EfectivoContado" class="form-control text-end fw-bold" step="0.01" min="0" required placeholder="0.00" />
+                        </div>
+                    </div>
+
+                    <div id="seccionDiferencia" class="mb-4 d-none p-3 rounded bg-warning-subtle border border-warning-subtle">
+                        <h6 class="fw-bold text-dark mb-2">¡Atención! Hay una diferencia de: <span id="montoDiferencia"></span></h6>
+                        <label for="comentarioDiferencia" class="form-label small">Por favor, justifica el motivo del sobrante o faltante:</label>
+                        <textarea id="comentarioDiferencia" asp-for="ComentarioDiferencia" class="form-control" rows="2" maxlength="500"></textarea>
+                        <span asp-validation-for="ComentarioDiferencia" class="text-danger small mt-1 d-block"></span>
+
+                        <!-- HU-03: autorización del encargado para cerrar con diferencia.
+                             Si quien cierra ya es Encargado (o Admin), se deja vacío.
+                             Si trae un folio de autorización aprobada, se pone ahí. -->
+                        @if (!User.IsInRole("Encargado") && !User.IsInRole("Admin"))
+                        {
+                        <div class="mt-3 p-2 bg-white border rounded">
+                            <small class="fw-bold d-block mb-2">Autorización del encargado (obligatoria con diferencia)</small>
+                            <div class="row g-2">
+                                <div class="col-md-4">
+                                    <input type="text" class="form-control form-control-sm" name="UsuarioEncargado" placeholder="Usuario del encargado" />
+                                </div>
+                                <div class="col-md-4">
+                                    <input type="password" class="form-control form-control-sm" name="ClaveEncargado" placeholder="Clave del encargado" />
+                                </div>
+                                <div class="col-md-4">
+                                    <input type="number" class="form-control form-control-sm" name="IdAutorizacion" placeholder="O folio de autorización" />
+                                </div>
+                            </div>
+                        </div>
+                        }
+                    </div>
+
+                    <div class="d-flex justify-content-between mt-5">
+                        <a asp-page="/Index" class="btn btn-light px-4">Cancelar</a>
+                        <button type="submit" class="btn btn-danger px-4 fw-bold">Confirmar Corte y Cerrar Turno</button>
+                    </div>
+                </form>
+            </div>
         </div>
-    </div>
+    }
 </div>
 
 @section Scripts {
@@ -120,31 +119,33 @@
             const seccionDiferencia = document.getElementById("seccionDiferencia");
             const txtComentario = document.getElementById("comentarioDiferencia");
             const labelDiferencia = document.getElementById("montoDiferencia");
-            const esperado = @Model.SaldoEsperado;
+            const esperado = @Model.EfectivoEsperado.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-            inputContado.addEventListener("input", function () {
-                const contado = parseFloat(this.value) || 0;
-                const diferencia = contado - esperado;
+            if (inputContado) {
+                inputContado.addEventListener("input", function () {
+                    const contado = parseFloat(this.value) || 0;
+                    const diferencia = contado - esperado;
 
-                if (Math.abs(diferencia) > 0.01) {
-                    seccionDiferencia.classList.remove("d-none");
-                    txtComentario.setAttribute("required", "required");
-                    
-                    if(diferencia > 0) {
-                        labelDiferencia.textContent = "+ $" + diferencia.toFixed(2) + " (Sobrante)";
-                        labelDiferencia.className = "text-success";
+                    if (Math.abs(diferencia) > 0.01) {
+                        seccionDiferencia.classList.remove("d-none");
+                        txtComentario.setAttribute("required", "required");
+
+                        if (diferencia > 0) {
+                            labelDiferencia.textContent = "+ $" + diferencia.toFixed(2) + " (Sobrante)";
+                            labelDiferencia.className = "text-success";
+                        } else {
+                            labelDiferencia.textContent = "- $" + Math.abs(diferencia).toFixed(2) + " (Faltante)";
+                            labelDiferencia.className = "text-danger";
+                        }
                     } else {
-                        labelDiferencia.textContent = "- $" + Math.abs(diferencia).toFixed(2) + " (Faltante)";
-                        labelDiferencia.className = "text-danger";
+                        seccionDiferencia.classList.add("d-none");
+                        txtComentario.removeAttribute("required");
+                        txtComentario.value = "";
                     }
-                } else {
-                    seccionDiferencia.classList.add("d-none");
-                    txtComentario.removeAttribute("required");
-                    txtComentario.value = "";
-                }
-            });
-            
-            inputContado.dispatchEvent(new Event('input'));
+                });
+
+                inputContado.dispatchEvent(new Event('input'));
+            }
         });
     </script>
 }

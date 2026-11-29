@@ -1,74 +1,235 @@
-<!-- MODAL DE CONFIRMACIÓN DE COBRO EN CAJA -->
-<div class="modal fade" id="modalConfirmarVenta" tabindex="-1" aria-labelledby="modalConfirmarVentaLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-primary text-white border-0">
-                <h5 class="modal-title fw-bold" id="modalConfirmarVentaLabel">
-                    <i class="bi bi-cash-register me-2"></i> Confirmar Cobro en Caja
-                </h5>
+@model Proyecto.Pages.Venta_CobroExamenModel
+
+<!-- ================= MODAL DE BÚSQUEDA DE PRODUCTOS ================= -->
+<div class="modal fade" id="modalBusquedaProductos" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-search me-2"></i> Catálogo de Productos y Stock</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-4 text-center">
-                <div class="mb-3">
-                    <i class="bi bi-question-circle text-primary display-4"></i>
+            <div class="modal-body p-4">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-8">
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="bi bi-funnel"></i></span>
+                            <input type="text" id="modalInputBuscar" class="form-control" placeholder="Buscar por nombre, categoría o código (ej. PRD-7)..." oninput="filtrarProductosModal()" />
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <button type="button" class="btn btn-outline-secondary w-100" onclick="cargarProductosModal()">
+                            <i class="bi bi-arrow-clockwise me-1"></i> Actualizar Lista
+                        </button>
+                    </div>
                 </div>
-                <h6 class="fw-bold mb-2">¿Desea procesar la venta y registrar el ingreso?</h6>
-                <p class="text-muted small mb-0">
-                    Se descontará la existencia del inventario de forma inmediata y se asociará la transacción a la caja actualmente abierta.
-                </p>
+
+                <div class="table-responsive border rounded" style="max-height: 350px;">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th class="text-center" style="width: 50px;">Sel.</th>
+                                <th class="ps-3">Nombre</th>
+                                <th>Categoría</th>
+                                <th class="text-center">Disponible</th>
+                                <th class="text-end pe-3">Precio</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyModalProductos">
+                            @* V1: las filas se cargan por fetch (OnGetBuscarProductos) con
+                               stock en tiempo real al abrir el modal y al pulsar
+                               "Actualizar Lista"; no se renderizan desde el page-load. *@
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-4">Abre el catálogo para cargar los productos.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="row g-2 align-items-end mt-3">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Producto</label>
+                        <select id="selProducto" class="form-select form-select-sm" onchange="seleccionarProductoModal(this.value)">
+                            <option value="">-- Selecciona producto --</option>
+                            @foreach (var p in Model.ProductosDisponibles)
+                            {
+                                <option value="@p.IdProducto" data-nombre="@p.Nombre" data-precio="@p.Precio" data-stock="@(p.Existencia ?? 0)">
+                                    @p.Nombre - $@p.Precio.ToString("0.00") (Stock: @(p.Existencia ?? 0))
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Cant.</label>
+                        <input type="number" id="inpCantidad" value="1" min="1" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Promoción</label>
+                        <select id="selPromocion" class="form-select form-select-sm">
+                            <option value="">Sin promoción</option>
+                            @foreach (var pr in Model.PromocionesVigentes)
+                            {
+                                <option value="@pr.IdPromocion"
+                                        data-nombre="@pr.NombrePromocion"
+                                        data-tipo="@pr.TipoPromocion"
+                                        data-valor="@pr.PorcentajePromo"
+                                        data-productos="@string.Join(",", pr.IdProductos.Select(x => x.IdProducto))">
+                                    @pr.NombrePromocion
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
             </div>
-            <div class="modal-footer bg-light border-0 justify-content-center py-3">
-                <button type="button" class="btn btn-outline-secondary px-4 fw-semibold" data-bs-dismiss="modal">
-                    Cancelar
-                </button>
-                <button type="button" class="btn btn-success px-4 fw-bold" onclick="ejecutarCobroAsincrono()">
-                    <i class="bi bi-check-circle me-1"></i> Sí, Cobrar
+            <div class="modal-footer bg-light border-0">
+                <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-primary px-4 fw-bold" onclick="agregarProductosSeleccionados()">
+                    <i class="bi bi-check2-all me-1"></i> Añadir Seleccionados al Carrito
                 </button>
             </div>
         </div>
     </div>
 </div>
 
+<!-- ================= MODAL DE PROCESAR COBRO ================= -->
+<div class="modal fade" id="modalProcesarCobro" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-cash-register me-2"></i> Finalizar Cobro</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="text-center mb-4">
+                    <span class="text-muted d-block small">Monto Total a Pagar</span>
+                    <h2 class="fw-bold text-primary" id="modalMontoTotalTexto">$0.00 MXN</h2>
+                </div>
+
+                <div id="listaPagosModal" class="mb-3 d-none border rounded p-3 bg-light"></div>
+
+                <!-- Pago en Efectivo -->
+                <div id="seccionEfectivo" class="mb-3">
+                    <label class="form-label fw-semibold">Cantidad Recibida en Efectivo</label>
+                    <div class="input-group input-group-lg mb-3">
+                        <span class="input-group-text">$</span>
+                        <input type="number" id="inputEfectivoRecibido" class="form-control" placeholder="0.00" step="0.50" min="0" oninput="calcularCambioEfectivo()" />
+                        <span class="input-group-text">MXN</span>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center p-3 bg-light rounded border">
+                        <span class="fw-bold text-secondary">Cambio a Devolver:</span>
+                        <span id="lblCambioDevolver" class="h4 mb-0 fw-bold text-success">$0.00 MXN</span>
+                    </div>
+                </div>
+
+                <!-- Pago Electrónico -->
+                <div id="seccionElectronico" class="mb-3 d-none text-center p-3 bg-light rounded border">
+                    <p class="mb-0 text-muted">El cobro se registrará mediante <strong id="lblMetodoPagoText">Tarjeta</strong>.</p>
+                    <div class="mt-3 text-start">
+                        <label class="form-label fw-semibold small">Referencia (autorización o folio)</label>
+                        <input type="text" id="inputReferenciaUnica" class="form-control" placeholder="Ej. AUT-123456" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light border-0 justify-content-center py-3">
+                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" id="btnConfirmarCobro" class="btn btn-success px-4 fw-bold" onclick="confirmarCobro()">
+                    <i class="bi bi-check-circle me-1"></i> Confirmar y Cobrar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cobro de Saldo de Pedido o Reparación -->
+<div class="modal fade" id="modalCobrarServicio" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" asp-page-handler="CobrarServicio">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Cobrar Saldo de Pedido / Reparación</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label asp-for="TipoCobroServicio" class="form-label small fw-semibold">Tipo de Orden *</label>
+                        <select asp-for="TipoCobroServicio" id="selTipoServicio" class="form-select form-select-sm" onchange="filtrarFoliosServicio()">
+                            <option value="Pedido">Pedido de Lentes (Abono / Liquidación)</option>
+                            <option value="Reparacion">Orden de Reparación</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3" id="grupoPedidosSaldo">
+                        <label class="form-label small fw-semibold">Selecciona Pedido con Saldo *</label>
+                        <select id="selPedidoSaldo" class="form-select form-select-sm" onchange="seleccionarPedidoSaldo(this)">
+                            <option value="">-- Selecciona un pedido --</option>
+                            @foreach (var p in Model.PedidosConSaldo)
+                            {
+                                <option value="@p.FolioPedido" data-saldo="@p.SaldoPendiente">
+                                    Pedido #@p.FolioPedido - @p.IdClienteNavigation.Nombre (Saldo: $@p.SaldoPendiente.ToString("0.00"))
+                                </option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3 d-none" id="grupoReparaciones">
+                        <label class="form-label small fw-semibold">Selecciona Orden de Reparación *</label>
+                        <select id="selReparacionCobro" class="form-select form-select-sm" onchange="seleccionarReparacionCobro(this)">
+                            <option value="">-- Selecciona reparación --</option>
+                            @foreach (var r in Model.ReparacionesPorCobrar)
+                            {
+                                <option value="@r.FolioReparacion" data-monto="@r.PrecioEstimado">
+                                    Reparación #@r.FolioReparacion - @r.IdClienteNavigation.Nombre ($@((r.PrecioEstimado ?? 0).ToString("0.00")))
+                                </option>
+                            }
+                        </select>
+                    </div>
+
+                    <input type="hidden" asp-for="FolioServicio" id="inpFolioServicio" />
+
+                    <div class="mb-3">
+                        <label asp-for="MontoAbonoServicio" class="form-label small fw-semibold">Monto a Cobrar ($) *</label>
+                        <input asp-for="MontoAbonoServicio" id="inpMontoServicio" type="number" step="0.01" min="0.01" class="form-control form-control-sm" required />
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="FormaPagoServicio" class="form-label small fw-semibold">Forma de Pago *</label>
+                        <select asp-for="FormaPagoServicio" class="form-select form-select-sm">
+                            <option value="Efectivo">Efectivo</option>
+                            <option value="Tarjeta">Tarjeta</option>
+                            <option value="Transferencia">Transferencia</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-2">
+                        <label asp-for="ReferenciaServicio" class="form-label small fw-semibold">Referencia / Nota (opcional)</label>
+                        <input asp-for="ReferenciaServicio" maxlength="100" class="form-control form-control-sm" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Registrar Cobro</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
-    function ejecutarCobroAsincrono() {
-        var modalEl = document.getElementById('modalConfirmarVenta');
-        var modal = bootstrap.Modal.getInstance(modalEl);
-        if (modal) modal.hide();
+    function filtrarFoliosServicio() {
+        const tipo = document.getElementById('selTipoServicio').value;
+        document.getElementById('grupoPedidosSaldo').classList.toggle('d-none', tipo !== 'Pedido');
+        document.getElementById('grupoReparaciones').classList.toggle('d-none', tipo !== 'Reparacion');
+    }
 
-        var form = document.getElementById('formVenta');
-        var formData = new FormData(form);
+    function seleccionarPedidoSaldo(sel) {
+        const opt = sel.options[sel.selectedIndex];
+        document.getElementById('inpFolioServicio').value = opt.value || '';
+        document.getElementById('inpMontoServicio').value = opt.getAttribute('data-saldo') || '';
+    }
 
-        fetch(form.action || window.location.href, {
-            method: 'POST',
-            body: formData,
-            headers: {
-                'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || ''
-            }
-        })
-        .then(response => {
-            if (!response.ok) {
-                return response.text().then(text => { throw new Error(text); });
-            }
-            return response.json();
-        })
-        .then(data => {
-            if (data.success) {
-                // 1. Mostrar mensaje de éxito en verde
-                mostrarAlerta(data.mensaje + " Total cobrado: $" + data.montoCobrado.toFixed(2) + " MXN", "success");
-                
-                // 2. Limpiar inputs del formulario
-                form.reset();
-
-                // 3. REINICIAR Y RESETEAR EL RESUMEN DE LA OPERACIÓN Y TOTALES EN PANTALLA
-                if (typeof resetearResumen === "function") {
-                    resetearResumen();
-                }
-            } else {
-                mostrarAlerta("No se pudo procesar la venta.", "warning");
-            }
-        })
-        .catch(error => {
-            mostrarAlerta(error.message || "Error al conectar con el servidor.", "danger");
-        });
+    function seleccionarReparacionCobro(sel) {
+        const opt = sel.options[sel.selectedIndex];
+        document.getElementById('inpFolioServicio').value = opt.value || '';
+        document.getElementById('inpMontoServicio').value = opt.getAttribute('data-monto') || '';
     }
 </script>

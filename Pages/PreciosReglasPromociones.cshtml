@@ -6,9 +6,6 @@
 
 <div class="container-fluid py-4">
 
-    <!-- CONTENEDOR DE ALERTAS DINÁMICAS (ESTILO BANNER BOOTSTRAP) -->
-    <div id="contenedorAlertaAjax"></div>
-
     <!-- Encabezado Principal de la Vista -->
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body d-flex justify-content-between align-items-center">
@@ -39,6 +36,11 @@
                         Promociones
                     </button>
                 </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link fw-semibold text-secondary" id="clases-tab" data-bs-toggle="tab" data-bs-target="#clases" type="button" role="tab" aria-controls="clases" aria-selected="false">
+                        Clases de Precio
+                    </button>
+                </li>
             </ul>
         </div>
 
@@ -49,37 +51,38 @@
                 <div class="tab-pane fade show active" id="micas" role="tabpanel" aria-labelledby="micas-tab">
                     <h5 class="fw-bold mb-3">Matriz de Precios</h5>
 
-                    <form id="formCrearMica" class="row g-3 mb-4 align-items-end">
-                        @Html.AntiForgeryToken()
+                    <form method="post" asp-page-handler="GuardarMica" class="row g-3 mb-4 align-items-end">
                         <div class="col-md-3">
-                            <label for="material" class="form-label">Material</label>
-                            <select id="material" name="Material" class="form-select" required>
-                                <option value="" selected disabled>Seleccionar...</option>
-                                <option value="CR-39">CR-39</option>
-                                <option value="Policarbonato">Policarbonato</option>
-                                <option value="Poliuretano">Poliuretano</option>
-                                <option value="Alto Índice">Alto Índice</option>
-                            </select>
+                            <label asp-for="MaterialMica" class="form-label">Material</label>
+                            <input asp-for="MaterialMica" class="form-control" placeholder="Ej. CR-39" list="listaMateriales" required />
+                            <datalist id="listaMateriales">
+                                <option value="CR-39"></option>
+                                <option value="Policarbonato"></option>
+                                <option value="Poliuretano"></option>
+                                <option value="Alto Índice"></option>
+                                <option value="High Index 1.67"></option>
+                            </datalist>
                         </div>
                         <div class="col-md-3">
-                            <label for="tratamiento" class="form-label">Tratamiento</label>
-                            <select id="tratamiento" name="Tratamiento" class="form-select" required>
-                                <option value="Ninguno" selected>Ninguno</option>
-                                <option value="Antirreflejante">Antirreflejante</option>
-                                <option value="Fotocromático">Fotocromático</option>
-                                <option value="Filtro Luz Azul">Filtro Luz Azul</option>
-                            </select>
+                            <label asp-for="TratamientoMica" class="form-label">Tratamiento</label>
+                            <input asp-for="TratamientoMica" class="form-control" placeholder="Ej. Antirreflejante" list="listaTratamientos" />
+                            <datalist id="listaTratamientos">
+                                <option value="Ninguno"></option>
+                                <option value="Antirreflejante"></option>
+                                <option value="Fotocromático"></option>
+                                <option value="Filtro Luz Azul"></option>
+                            </datalist>
                         </div>
                         <div class="col-md-2">
-                            <label for="rangoGrad" class="form-label">Rango Grad.</label>
-                            <input type="text" id="rangoGrad" name="RangoGraduacion" class="form-control" placeholder="Ej. ±2.00 a ±4.00" required />
+                            <label asp-for="RangoGraduacionMica" class="form-label">Rango Grad.</label>
+                            <input asp-for="RangoGraduacionMica" class="form-control" placeholder="Ej. ±2.00 a ±4.00" required />
                         </div>
                         <div class="col-md-2">
-                            <label for="precioMica" class="form-label">Precio (MXN)</label>
-                            <input type="number" id="precioMica" name="Precio" class="form-control" placeholder="0.00" step="0.01" min="0.01" required />
+                            <label asp-for="PrecioMica" class="form-label">Precio (MXN)</label>
+                            <input asp-for="PrecioMica" type="number" class="form-control" placeholder="0.00" step="0.01" min="0" required />
                         </div>
                         <div class="col-md-2">
-                            <button type="submit" class="btn btn-primary w-100" id="btnGuardarMica">+ Agregar</button>
+                            <button type="submit" class="btn btn-primary w-100">+ Agregar</button>
                         </div>
                     </form>
 
@@ -94,18 +97,25 @@
                                     <th scope="col" class="text-end pe-3">Acciones</th>
                                 </tr>
                             </thead>
-                            <tbody id="tbodyMicas">
-                                @if (Model.ListaMicas != null && Model.ListaMicas.Any())
+                            <tbody>
+                                @if (Model.MicasList != null && Model.MicasList.Any())
                                 {
-                                    foreach (var mica in Model.ListaMicas)
+                                    foreach (var m in Model.MicasList)
                                     {
-                                        <tr id="fila-mica-@mica.IdMica">
-                                            <td class="ps-3 fw-medium">@mica.Material</td>
-                                            <td>@mica.Tratamiento</td>
-                                            <td>@mica.RangoGraduacion</td>
-                                            <td class="fw-bold text-success">$@mica.Precio.ToString("0.00")</td>
+                                        <tr id="fila-mica-@m.IdMica">
+                                            <td class="ps-3 fw-medium">@m.Material</td>
+                                            <td>@(m.Tratamiento ?? "—")</td>
+                                            <td>@m.RangoGraduacion</td>
+                                            <td class="fw-bold text-success">$@(m.Precio.ToString("0.00"))</td>
                                             <td class="text-end pe-3">
-                                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="eliminarMicaAjax(@mica.IdMica)">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#modalMica"
+                                                        onclick="editarModalMica(@m.IdMica, '@m.Material', '@(m.Tratamiento ?? "")', '@m.RangoGraduacion', '@(m.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture))')">
+                                                    Editar
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-danger ms-1"
+                                                        onclick="pedirConfirmacionEliminar('¿Estás seguro de eliminar esta combinación de mica?', '?handler=EliminarMica', @m.IdMica)">
                                                     Eliminar
                                                 </button>
                                             </td>
@@ -127,16 +137,15 @@
                 <div class="tab-pane fade" id="parametros" role="tabpanel" aria-labelledby="parametros-tab">
                     <h5 class="fw-bold mb-3">Reglas de Operación y Cobros</h5>
 
-                    <form id="formGuardarParametros">
-                        @Html.AntiForgeryToken()
+                    <form method="post" asp-page-handler="GuardarParametros">
                         <div class="row g-3 mb-4">
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <div class="card h-100 border bg-light-subtle">
                                     <div class="card-body">
-                                        <label for="precioExamen" class="form-label fw-bold">Precio Base del Examen</label>
+                                        <label asp-for="PrecioExamen" class="form-label fw-bold">Precio Base del Examen</label>
                                         <div class="input-group mb-2">
                                             <span class="input-group-text">$</span>
-                                            <input type="number" id="precioExamen" name="PrecioExamen" class="form-control" value="@Model.PrecioExamen.ToString("0.00")" step="0.01" min="0" required />
+                                            <input asp-for="PrecioExamen" type="number" class="form-control" step="0.01" min="0" required />
                                             <span class="input-group-text">MXN</span>
                                         </div>
                                         <small class="text-muted">Costo si el cliente no realiza compra de lentes.</small>
@@ -144,12 +153,12 @@
                                 </div>
                             </div>
 
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <div class="card h-100 border bg-light-subtle">
                                     <div class="card-body">
-                                        <label for="vigenciaBonif" class="form-label fw-bold">Vigencia de Bonificación</label>
+                                        <label asp-for="VigenciaBonificacion" class="form-label fw-bold">Vigencia de Bonificación</label>
                                         <div class="input-group mb-2">
-                                            <input type="number" id="vigenciaBonif" name="VigenciaBonificacion" class="form-control" value="@Model.VigenciaBonificacion" min="1" required />
+                                            <input asp-for="VigenciaBonificacion" type="number" class="form-control" min="1" required />
                                             <span class="input-group-text">Días</span>
                                         </div>
                                         <small class="text-muted">Días válidos para abonar el costo del examen a la compra.</small>
@@ -157,22 +166,36 @@
                                 </div>
                             </div>
 
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <div class="card h-100 border bg-light-subtle">
                                     <div class="card-body">
-                                        <label for="anticipoMin" class="form-label fw-bold">Anticipo Mínimo Requerido</label>
+                                        <label asp-for="AnticipoMinimo" class="form-label fw-bold">Anticipo Mínimo Requerido</label>
                                         <div class="input-group mb-2">
-                                            <input type="number" id="anticipoMin" name="AnticipoMinimo" class="form-control" value="@Model.AnticipoMinimo" min="1" max="100" required />
+                                            <input asp-for="AnticipoMinimo" type="number" class="form-control" min="1" max="100" required />
                                             <span class="input-group-text">%</span>
                                         </div>
                                         <small class="text-muted">Porcentaje inicial requerido para laboratorio.</small>
                                     </div>
                                 </div>
                             </div>
+
+                            <div class="col-md-3">
+                                <div class="card h-100 border bg-light-subtle">
+                                    <div class="card-body">
+                                        <label asp-for="LimiteDescuentoVendedor" class="form-label fw-bold">Límite Desc. Vendedor</label>
+                                        <div class="input-group mb-2">
+                                            <span class="input-group-text">$</span>
+                                            <input asp-for="LimiteDescuentoVendedor" type="number" class="form-control" step="0.01" min="0" required />
+                                            <span class="input-group-text">MXN</span>
+                                        </div>
+                                        <small class="text-muted">Tope de descuento que un vendedor puede aplicar.</small>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="text-end">
-                            <button type="submit" class="btn btn-primary px-4" id="btnGuardarParametros">Guardar Parámetros</button>
+                            <button type="submit" class="btn btn-primary px-4">Guardar Parámetros</button>
                         </div>
                     </form>
                 </div>
@@ -181,59 +204,60 @@
                 <div class="tab-pane fade" id="promociones" role="tabpanel" aria-labelledby="promociones-tab">
                     <h5 class="fw-bold mb-3">Crear Nueva Promoción</h5>
 
-                    <form id="formCrearPromocion" class="row g-3 mb-4">
-                        @Html.AntiForgeryToken()
+                    <form method="post" asp-page-handler="CrearPromocion" class="row g-3 mb-4" id="formCrearPromocion">
                         <div class="col-md-3">
-                            <label for="nombrePromo" class="form-label">Nombre de Promoción</label>
-                            <input type="text" id="nombrePromo" name="NombrePromocion" class="form-control" placeholder="Ej. Descuento Verano" required />
+                            <label asp-for="NombrePromocion" class="form-label">Nombre de Promoción</label>
+                            <input asp-for="NombrePromocion" class="form-control" placeholder="Ej. Descuento Verano" maxlength="100" required />
                         </div>
                         <div class="col-md-2">
-                            <label for="tipoPromo" class="form-label">Tipo</label>
-                            <select id="tipoPromo" name="TipoPromocion" class="form-select" required onchange="cambiarSimbologia(this)">
+                            <label asp-for="TipoPromocion" class="form-label">Tipo</label>
+                            <select asp-for="TipoPromocion" class="form-select" required onchange="cambiarSimbologia(this)">
                                 <option value="Porcentaje">Porcentaje (%)</option>
                                 <option value="MontoFijo">Monto Fijo ($)</option>
                                 <option value="Paquete">Paquete (precio fijo del conjunto)</option>
                             </select>
                         </div>
                         <div class="col-md-2">
-                            <label for="valorPromo" class="form-label">Valor</label>
+                            <label asp-for="PorcentajePromo" class="form-label">Valor</label>
                             <div class="input-group">
                                 <span class="input-group-text" id="simboloPromo">%</span>
-                                <input type="number" id="valorPromo" name="PorcentajePromo" class="form-control" placeholder="0.00" step="0.01" min="0.01" required />
+                                <input asp-for="PorcentajePromo" id="valorPromo" type="number" class="form-control" placeholder="0.00" step="0.01" min="0.01" max="100" required />
                             </div>
                         </div>
 
-                        <!-- BOTÓN PARA ABRIR MODAL DE BÚSQUEDA DE PRODUCTOS (ESTILO HU-09) -->
-<div class="col-md-5">
-    <label class="form-label">Aplica a (Productos incluidos)</label>
-    <div class="input-group">
-        <input type="text" id="resumenProductosInput" class="form-control bg-white" placeholder="Haz clic para buscar productos..." readonly style="cursor: pointer;" onclick="abrirModalProductosPromo()" />
-        <button type="button" class="btn btn-outline-primary" onclick="abrirModalProductosPromo()">
-            <i class="bi bi-search me-1"></i> Buscar Productos
-        </button>
-    </div>
-    <!-- Contenedor de badges visuales de productos seleccionados -->
-    <div id="badgesProductosSeleccionados" class="d-flex flex-wrap gap-1 mt-2"></div>
-</div>
+                        <!-- Botón para abrir modal de búsqueda de productos (estilo HU-09) -->
+                        <div class="col-md-5">
+                            <label class="form-label">Aplica a (Productos incluidos)</label>
+                            <div class="input-group">
+                                <input type="text" id="resumenProductosInput" class="form-control bg-white" placeholder="Haz clic para buscar productos..." readonly style="cursor: pointer;" onclick="abrirModalProductosPromo()" />
+                                <button type="button" class="btn btn-outline-primary" onclick="abrirModalProductosPromo()">
+                                    <i class="bi bi-search me-1"></i> Buscar Productos
+                                </button>
+                            </div>
+                            <!-- Contenedor de badges visuales de productos seleccionados -->
+                            <div id="badgesProductosSeleccionados" class="d-flex flex-wrap gap-1 mt-2"></div>
+                            <!-- Los IDs seleccionados se envían como ProductosSeleccionados -->
+                            <div id="hiddenProductosSeleccionados"></div>
+                        </div>
 
                         <div class="col-md-3">
-                            <label for="fechaInicio" class="form-label">Fecha de Inicio</label>
-                            <input type="date" id="fechaInicio" name="FechaInicio" class="form-control" value="@DateTime.Today.ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                            <label asp-for="FechaInicio" class="form-label">Fecha de Inicio</label>
+                            <input asp-for="FechaInicio" type="date" id="fechaInicio" class="form-control" min="@DateTime.Today.ToString("yyyy-MM-dd")" required />
                         </div>
                         <div class="col-md-3">
-                            <label for="vigenciaPromo" class="form-label">Vigencia (Fin)</label>
-                            <input type="date" id="vigenciaPromo" name="FechaFin" class="form-control" value="@DateTime.Today.AddMonths(1).ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                            <label asp-for="FechaFin" class="form-label">Vigencia (Fin)</label>
+                            <input asp-for="FechaFin" type="date" id="vigenciaPromo" class="form-control" min="@DateTime.Today.ToString("yyyy-MM-dd")" required />
                         </div>
                         <div class="col-md-3 d-flex align-items-center">
                             <div class="form-check pt-4">
-                                <input class="form-check-input" type="checkbox" id="acumulable" name="Acumulable" value="true" />
-                                <label class="form-check-label fw-medium" for="acumulable">
+                                <input asp-for="Acumulable" class="form-check-input" type="checkbox" />
+                                <label asp-for="Acumulable" class="form-check-label fw-medium">
                                     ¿Acumulable con otras promociones?
                                 </label>
                             </div>
                         </div>
                         <div class="col-md-3 pt-4">
-                            <button type="submit" class="btn btn-primary w-100" id="btnGuardarPromocion">Registrar Promoción</button>
+                            <button type="submit" class="btn btn-primary w-100">Registrar Promoción</button>
                         </div>
                     </form>
 
@@ -251,10 +275,10 @@
                                     <th scope="col" class="text-end pe-3">Acciones</th>
                                 </tr>
                             </thead>
-                            <tbody id="tbodyPromociones">
-                                @if (Model.ListaPromociones != null && Model.ListaPromociones.Any())
+                            <tbody>
+                                @if (Model.PromocionesList != null && Model.PromocionesList.Any())
                                 {
-                                    foreach (var promo in Model.ListaPromociones)
+                                    foreach (var promo in Model.PromocionesList)
                                     {
                                         var nombresProd = promo.IdProductos != null && promo.IdProductos.Any()
                                             ? string.Join(", ", promo.IdProductos.Select(p => p.Nombre))
@@ -265,14 +289,14 @@
                                             <td>@promo.TipoPromocion</td>
                                             <td class="fw-bold text-primary">
                                                 @(promo.TipoPromocion == "Porcentaje"
-                                                    ? Convert.ToDecimal(promo.PorcentajePromo).ToString("0.00") + "%"
-                                                    : "$" + Convert.ToDecimal(promo.PorcentajePromo).ToString("0.00"))
+                                                    ? (promo.PorcentajePromo ?? 0m).ToString("0.00") + "%"
+                                                    : "$" + (promo.PorcentajePromo ?? 0m).ToString("0.00"))
                                             </td>
                                             <td class="small text-muted" style="max-width: 220px;">@nombresProd</td>
                                             <td>
-                                                @(promo.FechaInicio.HasValue ? promo.FechaInicio.Value.ToString() : "-")
+                                                @(promo.FechaInicio?.ToString("dd/MM/yyyy") ?? "-")
                                                 al
-                                                @(promo.FechaFin.HasValue ? promo.FechaFin.Value.ToString() : "-")
+                                                @(promo.FechaFin?.ToString("dd/MM/yyyy") ?? "-")
                                             </td>
                                             <td class="text-center">
                                                 @if (promo.Acumulable == true)
@@ -285,7 +309,8 @@
                                                 }
                                             </td>
                                             <td class="text-end pe-3">
-                                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="eliminarPromocionAjax(@promo.IdPromocion)">
+                                                <button type="button" class="btn btn-sm btn-outline-danger"
+                                                        onclick="pedirConfirmacionEliminar('¿Estás seguro de eliminar esta promoción?', '?handler=EliminarPromocion', @promo.IdPromocion)">
                                                     Eliminar
                                                 </button>
                                             </td>
@@ -303,6 +328,44 @@
                     </div>
                 </div>
 
+                <!-- ================= Pestaña 4: Clases de Precio (solo v7) ================= -->
+                <div class="tab-pane fade" id="clases" role="tabpanel" aria-labelledby="clases-tab">
+                    <h5 class="fw-bold mb-3">Clases / Gamas de Precio</h5>
+                    <div class="text-end mb-3">
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalClasePrecio">
+                            + Agregar
+                        </button>
+                    </div>
+                    <div class="table-responsive table-card border rounded">
+                        <table class="table table-striped table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th scope="col" class="ps-3">Nombre</th>
+                                    <th scope="col" class="pe-3 text-end">Rango ($)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.ClasesPrecioList != null && Model.ClasesPrecioList.Any())
+                                {
+                                    foreach (var cp in Model.ClasesPrecioList)
+                                    {
+                                        <tr>
+                                            <td class="ps-3 fw-medium">@cp.Nombre</td>
+                                            <td class="pe-3 text-end text-muted">$@(cp.RangoMinimo ?? 0) - $@(cp.RangoMaximo ?? 0)</td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="2" class="text-center text-muted py-3">No hay clases de precio registradas.</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
             </div>
         </div>
     </div>
@@ -310,20 +373,23 @@
     <!-- PARCIAL DE MODALES -->
     <partial name="Modales/_ModalesPreciosReglasPromociones" model="Model" />
 
-    <!-- Modal genérico para confirmar eliminaciones (mica o promoción). -->
+    <!-- PRP-03: modal genérico de confirmación de eliminación -->
     <div class="modal fade" id="modalConfirmarEliminar" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
+            <div class="modal-content border-0 shadow">
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold">Confirmar eliminación</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
                 <div class="modal-body">
-                    <p id="textoConfirmarEliminar" class="mb-0"></p>
+                    <p class="mb-0" id="mensajeConfirmarEliminar">¿Estás seguro de eliminar este registro?</p>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="button" class="btn btn-danger" id="btnConfirmarEliminar">Eliminar</button>
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <form method="post" id="formConfirmarEliminar" class="d-inline">
+                        <input type="hidden" name="id" id="idConfirmarEliminar" value="0" />
+                        <button type="submit" class="btn btn-danger">Eliminar</button>
+                    </form>
                 </div>
             </div>
         </div>
@@ -357,68 +423,101 @@
                 });
             });
 
-            // Eventos de filtrado AJAX en tiempo real dentro del modal de productos
+            // PRP-05/PRP-06: búsqueda por servidor (nombre + categoría) en
+            // el modal de productos; con debounce al teclear.
             const inputFiltroNombre = document.getElementById('filtroNombreProdModal');
-            const selectFiltroCat = document.getElementById('filtroCategoriaProdModal');
-
             if (inputFiltroNombre) {
-                inputFiltroNombre.addEventListener('input', buscarProductosModalAjax);
+                inputFiltroNombre.addEventListener('input', programarBusquedaModal);
             }
-            if (selectFiltroCat) {
-                selectFiltroCat.addEventListener('change', buscarProductosModalAjax);
+            const selectFiltroCategoria = document.getElementById('filtroCategoriaProdModal');
+            if (selectFiltroCategoria) {
+                selectFiltroCategoria.addEventListener('change', buscarProductosModalServidor);
             }
         });
 
         // ==================== LÓGICA DEL MODAL DE PRODUCTOS (ESTILO HU-09) ====================
-        async function buscarProductosModalAjax() {
-            const criterio = document.getElementById('filtroNombreProdModal').value.trim();
-            const idCategoria = document.getElementById('filtroCategoriaProdModal').value;
+        // PRP-05/PRP-06: búsqueda por servidor (nombre + categoría) que
+        // repinta las filas del modal. La selección se conserva en
+        // productosSeleccionadosMap, así que sobrevive a cada búsqueda.
+        let temporizadorBusquedaModal = null;
+        function programarBusquedaModal() {
+            clearTimeout(temporizadorBusquedaModal);
+            temporizadorBusquedaModal = setTimeout(buscarProductosModalServidor, 300);
+        }
+
+        async function buscarProductosModalServidor() {
+            const criterio = document.getElementById('filtroNombreProdModal')?.value.trim() ?? '';
+            const idCategoria = document.getElementById('filtroCategoriaProdModal')?.value ?? '';
             const tbody = document.getElementById('tbodyResultadosModalPromo');
             const contador = document.getElementById('contadorResultadosModal');
+            const sinResultados = document.getElementById('fila-sin-resultados-modal');
+            if (!tbody) return;
 
+            let productos;
             try {
-                const url = `?handler=BuscarProductosPromo&criterio=${encodeURIComponent(criterio)}&idCategoria=${encodeURIComponent(idCategoria)}`;
-                const response = await fetch(url);
-                const productos = await response.json();
+                const resp = await fetch(`?handler=BuscarProductosPromo&criterio=${encodeURIComponent(criterio)}&idCategoria=${encodeURIComponent(idCategoria)}`);
+                productos = await resp.json();
+            } catch (e) {
+                if (contador) contador.textContent = 'No se pudo buscar en el servidor; se muestran los productos cargados.';
+                return;
+            }
 
-                tbody.innerHTML = '';
-                contador.textContent = `${productos.length} producto(s) encontrado(s)`;
+            tbody.querySelectorAll('tr[data-nombre]').forEach(fila => fila.remove());
+            if (sinResultados) sinResultados.style.display = productos.length === 0 ? '' : 'none';
 
-                if (productos.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">No se encontraron productos con esos filtros.</td></tr>`;
-                    return;
-                }
+            productos.forEach(prod => {
+                const tr = document.createElement('tr');
+                tr.style.cursor = 'pointer';
+                tr.setAttribute('data-nombre', prod.nombre);
+                tr.setAttribute('data-categoria', prod.idCategoria);
+                tr.addEventListener('click', () => toggleFilaProductoModal(prod.id, prod.nombre));
 
-                productos.forEach(p => {
-                    const estaMarcado = productosSeleccionadosMap.has(p.id) ? 'checked' : '';
-                    const badgeStock = p.existencia > 0
-                        ? 'bg-success-subtle text-success border-success-subtle'
-                        : 'bg-danger-subtle text-danger border-danger-subtle';
-                    const nombreEscapado = p.nombre.replace(/'/g, "\\'");
+                const tdChk = document.createElement('td');
+                tdChk.className = 'text-center';
+                tdChk.addEventListener('click', e => e.stopPropagation());
+                const chk = document.createElement('input');
+                chk.className = 'form-check-input check-modal-promo';
+                chk.type = 'checkbox';
+                chk.id = `chk_modal_${prod.id}`;
+                chk.value = prod.id;
+                chk.setAttribute('data-nombre', prod.nombre);
+                chk.checked = productosSeleccionadosMap.has(prod.id);
+                chk.addEventListener('change', () => sincronizarSeleccionProducto(prod.id, prod.nombre, chk.checked));
+                tdChk.appendChild(chk);
+                tr.appendChild(tdChk);
 
-                    const fila = `
-                        <tr style="cursor: pointer;" onclick="toggleFilaProductoModal(${p.id}, '${nombreEscapado}')">
-                            <td class="text-center" onclick="event.stopPropagation();">
-                                <input class="form-check-input check-modal-promo"
-                                       type="checkbox"
-                                       id="chk_modal_${p.id}"
-                                       value="${p.id}"
-                                       data-nombre="${p.nombre}"
-                                       ${estaMarcado}
-                                       onchange="sincronizarSeleccionProducto(${p.id}, '${nombreEscapado}', this.checked)" />
-                            </td>
-                            <td class="fw-medium">${p.nombre}</td>
-                            <td><span class="badge bg-light text-dark border">${p.categoria}</span></td>
-                            <td class="fw-semibold text-primary">$${Number(p.precio).toFixed(2)}</td>
-                            <td class="text-center">
-                                <span class="badge border ${badgeStock}">${p.existencia}</span>
-                            </td>
-                        </tr>
-                    `;
-                    tbody.insertAdjacentHTML('beforeend', fila);
-                });
-            } catch (err) {
-                console.error("Error al filtrar productos:", err);
+                const tdNombre = document.createElement('td');
+                tdNombre.className = 'fw-medium';
+                tdNombre.textContent = prod.nombre;
+                tr.appendChild(tdNombre);
+
+                const tdCat = document.createElement('td');
+                const badgeCat = document.createElement('span');
+                badgeCat.className = 'badge bg-light text-dark border';
+                badgeCat.textContent = prod.categoria;
+                tdCat.appendChild(badgeCat);
+                tr.appendChild(tdCat);
+
+                const tdPrecio = document.createElement('td');
+                tdPrecio.className = 'fw-semibold text-primary';
+                tdPrecio.textContent = '$' + Number(prod.precio).toFixed(2);
+                tr.appendChild(tdPrecio);
+
+                const tdStock = document.createElement('td');
+                tdStock.className = 'text-center';
+                const badgeStock = document.createElement('span');
+                badgeStock.className = 'badge border ' + (prod.existencia > 0 ? 'bg-success-subtle text-success border-success-subtle' : 'bg-danger-subtle text-danger border-danger-subtle');
+                badgeStock.textContent = prod.existencia;
+                tdStock.appendChild(badgeStock);
+                tr.appendChild(tdStock);
+
+                tbody.insertBefore(tr, sinResultados);
+            });
+
+            if (contador) {
+                contador.textContent = productos.length === 0
+                    ? 'No se encontraron productos con esos filtros.'
+                    : `${productos.length} producto(s) encontrado(s)`;
             }
         }
 
@@ -429,20 +528,25 @@
                 sincronizarSeleccionProducto(id, nombre, chk.checked);
             }
         }
-function abrirModalProductosPromo() {
-    const modalEl = document.getElementById('modalBuscarProductosPromo');
-    if (!modalEl) {
-        alert("No se encontró el modal en la página. Verifica la ruta de <partial name=\"...\" />.");
-        return;
-    }
-    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-    modal.show();
-    
-    // Enfoca automáticamente la barra de búsqueda al abrirse
-    modalEl.addEventListener('shown.bs.modal', function () {
-        document.getElementById('filtroNombreProdModal')?.focus();
-    }, { once: true });
-}
+
+        function abrirModalProductosPromo() {
+            const modalEl = document.getElementById('modalBuscarProductosPromo');
+            if (!modalEl) {
+                return;
+            }
+            // Refleja en los checkboxes la selección que ya lleva el mapa
+            document.querySelectorAll('.check-modal-promo').forEach(chk => {
+                chk.checked = productosSeleccionadosMap.has(parseInt(chk.value));
+            });
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+
+            // Enfoca automáticamente la barra de búsqueda al abrirse
+            modalEl.addEventListener('shown.bs.modal', function () {
+                document.getElementById('filtroNombreProdModal')?.focus();
+            }, { once: true });
+        }
+
         function sincronizarSeleccionProducto(id, nombre, seleccionado) {
             if (seleccionado) {
                 productosSeleccionadosMap.set(id, nombre);
@@ -454,6 +558,8 @@ function abrirModalProductosPromo() {
 
         function seleccionarVisiblesModal(marcar) {
             document.querySelectorAll('.check-modal-promo').forEach(chk => {
+                const fila = chk.closest('tr');
+                if (fila && fila.style.display === 'none') return;
                 chk.checked = marcar;
                 const id = parseInt(chk.value);
                 const nombre = chk.getAttribute('data-nombre');
@@ -487,6 +593,19 @@ function abrirModalProductosPromo() {
             const total = productosSeleccionadosMap.size;
             const inputResumen = document.getElementById('resumenProductosInput');
             const contenedorBadges = document.getElementById('badgesProductosSeleccionados');
+            const contenedorHidden = document.getElementById('hiddenProductosSeleccionados');
+
+            // Los IDs seleccionados viajan en el POST como ProductosSeleccionados
+            if (contenedorHidden) {
+                contenedorHidden.innerHTML = '';
+                productosSeleccionadosMap.forEach((_, id) => {
+                    const hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'ProductosSeleccionados';
+                    hidden.value = id;
+                    contenedorHidden.appendChild(hidden);
+                });
+            }
 
             if (total === 0) {
                 inputResumen.value = '';
@@ -518,257 +637,37 @@ function abrirModalProductosPromo() {
             aplicarSeleccionAlFormulario();
         }
 
-        // ==================== FUNCIÓN CENTRAL DE ALERTAS ====================
-        // Éxito: toast arriba a la derecha con palomita (como en Ventas).
-        // Error: banner en la página (debe quedarse visible).
-        function mostrarBannerAlerta(mensaje, tipo = 'success') {
-            if (tipo === 'success') {
-                Swal.fire({
-                    toast: true,
-                    position: 'top-end',
-                    icon: 'success',
-                    title: mensaje,
-                    showConfirmButton: false,
-                    timer: 3000
-                });
-                return;
-            }
-            const contenedor = document.getElementById('contenedorAlertaAjax');
-            const icono = 'bi-exclamation-triangle-fill';
-            const claseAlert = 'alert-danger';
-
-            contenedor.innerHTML = `
-                <div class="alert ${claseAlert} alert-dismissible fade show shadow-sm mb-4" role="alert">
-                    <i class="bi ${icono} me-2"></i> ${mensaje}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                </div>
-            `;
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-
-        function obtenerTokenAntiForgery() {
-            const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
-            return tokenInput ? tokenInput.value : '';
-        }
-
-        // ==================== AJAX 1: CREAR Y ELIMINAR MICA ====================
-        document.getElementById('formCrearMica').addEventListener('submit', async function (e) {
-            e.preventDefault();
-            const btn = document.getElementById('btnGuardarMica');
-            btn.disabled = true;
-
-            try {
-                const formData = new FormData(this);
-                const response = await fetch('?handler=CrearMicaAjax', {
-                    method: 'POST',
-                    body: formData
-                });
-                const res = await response.json();
-
-                if (res.success) {
-                    mostrarBannerAlerta(res.message, 'success');
-                    this.reset();
-
-                    const filaVacia = document.getElementById('fila-vacia-micas');
-                    if (filaVacia) filaVacia.remove();
-
-                    const tbody = document.getElementById('tbodyMicas');
-                    const nuevaFila = `
-                        <tr id="fila-mica-${res.data.id}">
-                            <td class="ps-3 fw-medium">${res.data.material}</td>
-                            <td>${res.data.tratamiento}</td>
-                            <td>${res.data.rangoGraduacion}</td>
-                            <td class="fw-bold text-success">$${res.data.precio}</td>
-                            <td class="text-end pe-3">
-                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="eliminarMicaAjax(${res.data.id})">
-                                    Eliminar
-                                </button>
-                            </td>
-                        </tr>
-                    `;
-                    tbody.insertAdjacentHTML('beforeend', nuevaFila);
-                } else {
-                    mostrarBannerAlerta(res.message, 'danger');
-                }
-            } catch (error) {
-                mostrarBannerAlerta('Error de conexión al registrar la mica.', 'danger');
-            } finally {
-                btn.disabled = false;
-            }
-        });
-
-        // Confirmar una eliminación con modal (no con confirm() del navegador).
-        let accionEliminarPendiente = null;
-        function pedirConfirmacionEliminar(mensaje, accion) {
-            document.getElementById('textoConfirmarEliminar').textContent = mensaje;
-            accionEliminarPendiente = accion;
-            new bootstrap.Modal(document.getElementById('modalConfirmarEliminar')).show();
-        }
-        document.getElementById('btnConfirmarEliminar').addEventListener('click', function () {
-            const accion = accionEliminarPendiente;
-            accionEliminarPendiente = null;
-            bootstrap.Modal.getInstance(document.getElementById('modalConfirmarEliminar')).hide();
-            if (accion) accion();
-        });
-
-        async function eliminarMicaAjax(id) {
-            pedirConfirmacionEliminar('¿Estás seguro de eliminar esta combinación de mica?', function () { ejecutarEliminarMica(id); });
-        }
-
-        async function ejecutarEliminarMica(id) {
-            const formData = new FormData();
-            formData.append('id', id);
-            formData.append('__RequestVerificationToken', obtenerTokenAntiForgery());
-
-            try {
-                const response = await fetch('?handler=EliminarMicaAjax', {
-                    method: 'POST',
-                    body: formData
-                });
-                const res = await response.json();
-
-                if (res.success) {
-                    mostrarBannerAlerta(res.message, 'success');
-                    const fila = document.getElementById(`fila-mica-${id}`);
-                    if (fila) fila.remove();
-
-                    const tbody = document.getElementById('tbodyMicas');
-                    if (tbody.children.length === 0) {
-                        tbody.innerHTML = `<tr id="fila-vacia-micas"><td colspan="5" class="text-center text-muted py-3">No hay micas registradas en la base de datos.</td></tr>`;
-                    }
-                } else {
-                    mostrarBannerAlerta(res.message, 'danger');
-                }
-            } catch (error) {
-                mostrarBannerAlerta('Error de conexión al intentar eliminar la mica.', 'danger');
-            }
-        }
-
-        // ==================== AJAX 2: GUARDAR PARÁMETROS ====================
-        document.getElementById('formGuardarParametros').addEventListener('submit', async function (e) {
-            e.preventDefault();
-            const btn = document.getElementById('btnGuardarParametros');
-            btn.disabled = true;
-
-            try {
-                const formData = new FormData(this);
-                const response = await fetch('?handler=GuardarParametrosAjax', {
-                    method: 'POST',
-                    body: formData
-                });
-                const res = await response.json();
-
-                mostrarBannerAlerta(res.message, res.success ? 'success' : 'danger');
-            } catch (error) {
-                mostrarBannerAlerta('Error de conexión al actualizar los parámetros.', 'danger');
-            } finally {
-                btn.disabled = false;
-            }
-        });
-
-        // ==================== AJAX 3: CREAR Y ELIMINAR PROMOCIÓN ====================
-        document.getElementById('formCrearPromocion').addEventListener('submit', async function (e) {
-            e.preventDefault();
-
-            if (productosSeleccionadosMap.size === 0) {
-                mostrarBannerAlerta('Debes seleccionar al menos un producto desde el buscador.', 'danger');
-                return;
-            }
-
-            const btn = document.getElementById('btnGuardarPromocion');
-            btn.disabled = true;
-
-            try {
-                const formData = new FormData(this);
-                // Adjuntamos todos los IDs de productos guardados en el Map
-                productosSeleccionadosMap.forEach((_, idProd) => {
-                    formData.append('ProductosIds', idProd);
-                });
-
-                const response = await fetch('?handler=CrearPromocionAjax', {
-                    method: 'POST',
-                    body: formData
-                });
-                const res = await response.json();
-
-                if (res.success) {
-                    mostrarBannerAlerta(res.message, 'success');
-                    this.reset();
-                    document.getElementById('simboloPromo').textContent = '%';
-                    limpiarSeleccionModal();
-
-                    const filaVacia = document.getElementById('fila-vacia-promociones');
-                    if (filaVacia) filaVacia.remove();
-
-                    const badgeAcumulable = res.data.acumulable
-                        ? `<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">Sí</span>`
-                        : `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1">No</span>`;
-
-                    const tbody = document.getElementById('tbodyPromociones');
-                    const nuevaFila = `
-                        <tr id="fila-promo-${res.data.id}">
-                            <td class="ps-3 fw-medium">${res.data.nombre}</td>
-                            <td>${res.data.tipo}</td>
-                            <td class="fw-bold text-primary">${res.data.valorFormateado}</td>
-                            <td class="small text-muted" style="max-width: 220px;">${res.data.productos}</td>
-                            <td>${res.data.vigencia}</td>
-                            <td class="text-center">${badgeAcumulable}</td>
-                            <td class="text-end pe-3">
-                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="eliminarPromocionAjax(${res.data.id})">
-                                    Eliminar
-                                </button>
-                            </td>
-                        </tr>
-                    `;
-                    tbody.insertAdjacentHTML('afterbegin', nuevaFila);
-                } else {
-                    mostrarBannerAlerta(res.message, 'danger');
-                }
-            } catch (error) {
-                mostrarBannerAlerta('Error de conexión al registrar la promoción.', 'danger');
-            } finally {
-                btn.disabled = false;
-            }
-        });
-
-        async function eliminarPromocionAjax(id) {
-            pedirConfirmacionEliminar('¿Estás seguro de eliminar esta promoción?', function () { ejecutarEliminarPromocion(id); });
-        }
-
-        async function ejecutarEliminarPromocion(id) {
-            const formData = new FormData();
-            formData.append('id', id);
-            formData.append('__RequestVerificationToken', obtenerTokenAntiForgery());
-
-            try {
-                const response = await fetch('?handler=EliminarPromocionAjax', {
-                    method: 'POST',
-                    body: formData
-                });
-                const res = await response.json();
-
-                if (res.success) {
-                    mostrarBannerAlerta(res.message, 'success');
-                    const fila = document.getElementById(`fila-promo-${id}`);
-                    if (fila) fila.remove();
-
-                    const tbody = document.getElementById('tbodyPromociones');
-                    if (tbody.children.length === 0) {
-                        tbody.innerHTML = `<tr id="fila-vacia-promociones"><td colspan="7" class="text-center text-muted py-3">No hay promociones registradas.</td></tr>`;
-                    }
-                } else {
-                    mostrarBannerAlerta(res.message, 'danger');
-                }
-            } catch (error) {
-                mostrarBannerAlerta('Error de conexión al intentar eliminar la promoción.', 'danger');
-            }
-        }
-
         function cambiarSimbologia(selectElement) {
             var simbolo = document.getElementById('simboloPromo');
             if (simbolo) {
                 simbolo.textContent = selectElement.value === 'Porcentaje' ? '%' : '$';
             }
+            // PRP-07: el valor de un Porcentaje no pasa de 100.
+            var valor = document.getElementById('valorPromo');
+            if (valor) {
+                if (selectElement.value === 'Porcentaje') {
+                    valor.setAttribute('max', '100');
+                } else {
+                    valor.removeAttribute('max');
+                }
+            }
+        }
+
+        // PRP-03: modal genérico de confirmación de eliminación.
+        // handler: '?handler=EliminarMica' o '?handler=EliminarPromocion'.
+        function pedirConfirmacionEliminar(mensaje, handler, id) {
+            document.getElementById('mensajeConfirmarEliminar').textContent = mensaje;
+            document.getElementById('idConfirmarEliminar').value = id;
+            document.getElementById('formConfirmarEliminar').setAttribute('action', handler);
+            new bootstrap.Modal(document.getElementById('modalConfirmarEliminar')).show();
+        }
+
+        function editarModalMica(id, mat, trat, rango, precio) {
+            document.getElementById('inpMicaId').value = id;
+            document.getElementById('inpMicaMat').value = mat;
+            document.getElementById('inpMicaTrat').value = trat;
+            document.getElementById('inpMicaRango').value = rango;
+            document.getElementById('inpMicaPrecio').value = precio;
         }
     </script>
 }

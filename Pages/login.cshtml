@@ -1,5 +1,5 @@
 @page
-@model Proyecto.Pages.LoginModel
+@model Proyecto.Pages.loginModel
 @{
     ViewData["Title"] = "Acceso al Sistema";
 }
@@ -67,7 +67,10 @@
                     <h5 class="text-center fw-bold text-dark mb-4">Iniciar Sesión</h5>
                     
                     <form method="post">
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger p-2 text-center small mb-4" role="alert"></div>
+                        @if (!string.IsNullOrEmpty(Model.MensajeError))
+                    {
+                        <div class="alert alert-danger small py-2">@Model.MensajeError</div>
+                    }
                         
                         <div class="mb-4">
                             <label asp-for="Usuario" class="form-label text-muted fw-medium small text-uppercase">Usuario</label>

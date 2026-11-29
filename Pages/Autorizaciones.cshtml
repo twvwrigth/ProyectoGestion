@@ -8,14 +8,6 @@
     <h2 class="border-bottom pb-2 mb-4">Autorizaciones pendientes</h2>
     <p class="text-muted">HU-03: el Encargado aprueba o rechaza con su usuario y su clave. La acción sensible no se ejecuta aquí: el empleado que la pidió vuelve a intentarla con el folio de la autorización aprobada.</p>
 
-    @if (TempData["ErrorMessage"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            @TempData["ErrorMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-
     <div class="card shadow-sm mb-4">
         <div class="card-header bg-warning-subtle fw-bold">Pendientes (@Model.Pendientes.Count)</div>
         <div class="card-body p-0">
@@ -39,7 +31,9 @@
                             {
                                 <tr>
                                     <td class="fw-bold">#@s.IdAutorizacion</td>
-                                    <td>@s.TipoAccion</td>
+                                    <td>
+                                        <span class="badge bg-warning-subtle text-dark border">@s.TipoAccion</span>
+                                    </td>
                                     <td>@(s.FolioReferencia ?? "-")</td>
                                     <td>@s.IdEmpleadoSolicitaNavigation?.Nombre</td>
                                     <td>@s.FechaSolicitud.ToString("dd/MM/yyyy HH:mm")</td>
@@ -50,14 +44,16 @@
                                             <br /><small class="text-muted">@s.Detalle</small>
                                         }
                                     </td>
-                                    <td>
-                                        <form method="post" class="d-flex flex-wrap gap-1 align-items-center">
-                                            <input type="hidden" name="id" value="@s.IdAutorizacion" />
-                                            <input type="text" name="usuarioEncargado" class="form-control form-control-sm" placeholder="Tu usuario" required style="max-width: 130px;" />
-                                            <input type="password" name="claveEncargado" class="form-control form-control-sm" placeholder="Tu clave" required style="max-width: 130px;" />
-                                            <input type="text" name="motivoRechazo" class="form-control form-control-sm" placeholder="Motivo (solo si rechazas)" style="max-width: 180px;" />
-                                            <button type="submit" asp-page-handler="Aprobar" class="btn btn-sm btn-success">Aprobar</button>
-                                            <button type="submit" asp-page-handler="Rechazar" class="btn btn-sm btn-danger">Rechazar</button>
+                                    <td class="text-nowrap">
+                                        <!-- AUT-01: re-autenticación del Encargado con usuario + clave;
+                                             AUT-02: motivo obligatorio solo al rechazar (lo valida el servidor). -->
+                                        <form method="post" asp-page-handler="Resolver" class="d-flex flex-wrap gap-1 align-items-center">
+                                            <input type="hidden" name="idAutorizacion" value="@s.IdAutorizacion" />
+                                            <input type="text" name="usuarioEncargado" class="form-control form-control-sm" placeholder="Tu usuario" required style="max-width: 130px;" autocomplete="username" />
+                                            <input type="password" name="claveEncargado" class="form-control form-control-sm" placeholder="Tu clave" required style="max-width: 130px;" autocomplete="current-password" />
+                                            <input type="text" name="motivoRechazo" maxlength="120" class="form-control form-control-sm" style="max-width: 180px;" placeholder="Motivo (solo si rechazas)" />
+                                            <button type="submit" name="aprobar" value="true" class="btn btn-sm btn-success">Aprobar</button>
+                                            <button type="submit" name="aprobar" value="false" class="btn btn-sm btn-outline-danger">Rechazar</button>
                                         </form>
                                     </td>
                                 </tr>
@@ -87,19 +83,20 @@
                             <th>Resolvió</th>
                             <th>Estado</th>
                             <th>Fecha resolución</th>
+                            <th>Motivo</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @if (Model.Resueltas.Any())
+                        @if (Model.HistorialReciente.Any())
                         {
-                            @foreach (var s in Model.Resueltas)
+                            @foreach (var s in Model.HistorialReciente)
                             {
                                 <tr>
                                     <td class="fw-bold">#@s.IdAutorizacion</td>
                                     <td>@s.TipoAccion</td>
                                     <td>@(s.FolioReferencia ?? "-")</td>
                                     <td>@s.IdEmpleadoSolicitaNavigation?.Nombre</td>
-                                    <td>@s.IdEncargadoAutorizaNavigation?.Nombre</td>
+                                    <td>@(s.IdEncargadoAutorizaNavigation?.Nombre ?? "—")</td>
                                     <td>
                                         <span class="badge @(s.Estado == "Aprobada" ? "bg-success" : "bg-danger")">@s.Estado</span>
                                         @if (s.Usada)
@@ -108,12 +105,13 @@
                                         }
                                     </td>
                                     <td>@(s.FechaResolucion?.ToString("dd/MM/yyyy HH:mm") ?? "-")</td>
+                                    <td class="small">@s.Motivo</td>
                                 </tr>
                             }
                         }
                         else
                         {
-                            <tr><td colspan="7" class="text-center text-muted py-4">Aún no hay solicitudes resueltas.</td></tr>
+                            <tr><td colspan="8" class="text-center text-muted py-4">Aún no hay solicitudes resueltas.</td></tr>
                         }
                     </tbody>
                 </table>

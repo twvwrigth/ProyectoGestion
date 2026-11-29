@@ -3,15 +3,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
+using System.Threading.Tasks;
 
 namespace Proyecto.Pages;
 
-// HU-12.5: ticket imprimible y reimprimible de una venta.
-// Se llega por folio de venta: /Ticket?folioVenta=12
-// (desde el aviso de la venta, desde el historial de caja o
-// escribiendo el folio). El ticket se crea al cobrar la venta o
-// al liquidar/abonar un pedido; si una venta vieja no tiene
-// registro en ticket, la página igual la muestra por su folio.
 [Authorize(Roles = "Encargado,Vendedor")]
 public class TicketModel : PageModel
 {
@@ -22,21 +17,35 @@ public class TicketModel : PageModel
         _context = context;
     }
 
-    public Venta? Venta { get; set; }
+    public Venta? VentaActual { get; set; }
+    public Ticket? TicketInfo { get; set; }
 
-    public async Task<IActionResult> OnGetAsync(int folioVenta)
+    // T1: se acepta `folio` y el nombre original `folioVenta` (los enlaces
+    // viejos con ?folioVenta=12 llegaban con folio = 0 y rebotaban a Index).
+    public async Task<IActionResult> OnGetAsync(int folio = 0, int folioVenta = 0)
     {
-        Venta = await _context.Venta
+        folio = folio != 0 ? folio : folioVenta;
+        VentaActual = await _context.Venta
+            .AsNoTracking()
             .Include(v => v.IdClienteNavigation)
             .Include(v => v.IdEmpleadoNavigation)
-            .Include(v => v.IdPedidoNavigation)
             .Include(v => v.DetallesVenta)
                 .ThenInclude(d => d.IdProductoNavigation)
             .Include(v => v.Pagos)
-            .FirstOrDefaultAsync(v => v.FolioVenta == folioVenta);
+            // T2: sin este Include el bloque "Saldo pendiente del pedido"
+            // de la vista siempre era null (código muerto).
+            .Include(v => v.IdPedidoNavigation)
+            .FirstOrDefaultAsync(v => v.FolioVenta == folio);
 
-        if (Venta == null)
-            return NotFound($"No se encontró la venta #{folioVenta}.");
+        if (VentaActual == null)
+        {
+            TempData["ErrorMessage"] = "No se encontró el comprobante solicitado.";
+            return RedirectToPage("/Index");
+        }
+
+        TicketInfo = await _context.Tickets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.FolioVenta == folio);
 
         return Page();
     }

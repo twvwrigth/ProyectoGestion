@@ -80,7 +80,7 @@ CREATE TABLE `autorizacion` (
   KEY `fk_aut_encargado` (`idEncargadoAutoriza`),
   CONSTRAINT `fk_aut_encargado` FOREIGN KEY (`idEncargadoAutoriza`) REFERENCES `empleado` (`idEmpleado`),
   CONSTRAINT `fk_aut_solicita` FOREIGN KEY (`idEmpleadoSolicita`) REFERENCES `empleado` (`idEmpleado`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -89,6 +89,7 @@ CREATE TABLE `autorizacion` (
 
 LOCK TABLES `autorizacion` WRITE;
 /*!40000 ALTER TABLE `autorizacion` DISABLE KEYS */;
+INSERT INTO `autorizacion` VALUES (1,'CancelacionVenta','VTA-21',2,1,'2026-11-29 13:35:22','2026-11-29 13:36:06','Aprobada','prueba','Venta folio 21',1),(2,'CancelacionVenta','VTA-22',2,1,'2026-11-29 13:37:30','2026-11-29 13:37:45','Aprobada','El cliente se arrepintio','Venta folio 22',1);
 /*!40000 ALTER TABLE `autorizacion` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -115,7 +116,7 @@ CREATE TABLE `bitacora` (
   KEY `fk_bitacora_encargado` (`idEncargado`),
   CONSTRAINT `fk_bitacora_empleado` FOREIGN KEY (`idEmpleado`) REFERENCES `empleado` (`idEmpleado`),
   CONSTRAINT `fk_bitacora_encargado` FOREIGN KEY (`idEncargado`) REFERENCES `empleado` (`idEmpleado`)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -124,7 +125,7 @@ CREATE TABLE `bitacora` (
 
 LOCK TABLES `bitacora` WRITE;
 /*!40000 ALTER TABLE `bitacora` DISABLE KEYS */;
-INSERT INTO `bitacora` VALUES (1,3,1,'2026-11-12','2026-11-12 12:00:00','RegistroHistorico','Aprobada',NULL,'Autorización de descuento especial a cliente frecuente','Se aplicó bonificación completa del examen visual en cotización #4'),(2,2,1,'2026-11-16','2026-11-16 12:00:00','RegistroHistorico','Aprobada',NULL,'Incidencia reportada por laboratorio externo en pedido #3','Se cambió estado del pedido #3 a Con incidencia para reposición de mica');
+INSERT INTO `bitacora` VALUES (1,3,1,'2026-11-12','2026-11-12 12:00:00','RegistroHistorico','Aprobada',NULL,'Autorización de descuento especial a cliente frecuente','Se aplicó bonificación completa del examen visual en cotización #4'),(2,2,1,'2026-11-16','2026-11-16 12:00:00','RegistroHistorico','Aprobada',NULL,'Incidencia reportada por laboratorio externo en pedido #3','Se cambió estado del pedido #3 a Con incidencia para reposición de mica'),(3,1,1,'2026-11-29','2026-11-29 13:32:33','CancelacionTotal','Aplicado','20','Error del cajero','CancelacionTotal en Venta #20. Reembolso: $180.00 (Efectivo). Unidades devueltas: 1. Reingreso stock: Sí.'),(4,2,1,'2026-11-29','2026-11-29 13:36:06','Aprobación: CancelacionVenta','Aprobada','VTA-21','prueba','Venta folio 21'),(5,2,1,'2026-11-29','2026-11-29 13:36:29','CancelacionVenta','Aplicado','21','Defecto','Cancelación autorizada: Defecto (total $9350.00, inventario restaurado).'),(6,2,1,'2026-11-29','2026-11-29 13:37:45','Aprobación: CancelacionVenta','Aprobada','VTA-22','El cliente se arrepintio','Venta folio 22'),(7,2,1,'2026-11-29','2026-11-29 13:50:41','CancelacionVenta','Aplicado','22','El cliente se arrepintio','Cancelación autorizada: El cliente se arrepintio (total $2450.00, inventario restaurado).');
 /*!40000 ALTER TABLE `bitacora` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -149,7 +150,7 @@ CREATE TABLE `cajaturno` (
   PRIMARY KEY (`idCajaTurno`),
   KEY `fk_caja_empleado` (`idEmpleado`),
   CONSTRAINT `fk_caja_empleado` FOREIGN KEY (`idEmpleado`) REFERENCES `empleado` (`idEmpleado`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -158,7 +159,7 @@ CREATE TABLE `cajaturno` (
 
 LOCK TABLES `cajaturno` WRITE;
 /*!40000 ALTER TABLE `cajaturno` DISABLE KEYS */;
-INSERT INTO `cajaturno` VALUES (1,2,'2026-11-17 09:00:00',1500.00,'Cerrada','2026-11-17 19:00:00',2410.00,2410.00,0.00,NULL),(2,2,'2026-11-18 09:00:00',1500.00,'Cerrada','2026-11-18 16:18:48',12625.00,12625.00,0.00,NULL),(3,1,'2026-11-18 16:18:51',1500.00,'Abierta',NULL,NULL,NULL,NULL,NULL);
+INSERT INTO `cajaturno` VALUES (1,2,'2026-11-17 09:00:00',1500.00,'Cerrada','2026-11-17 19:00:00',2410.00,2410.00,0.00,NULL),(2,2,'2026-11-18 09:00:00',1500.00,'Cerrada','2026-11-18 16:18:48',12625.00,12625.00,0.00,NULL),(3,1,'2026-11-18 16:18:51',1500.00,'Cerrada','2026-11-29 12:28:24',1500.00,1500.00,0.00,NULL),(4,2,'2026-11-29 12:29:01',0.00,'Abierta',NULL,NULL,NULL,NULL,NULL);
 /*!40000 ALTER TABLE `cajaturno` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -305,7 +306,7 @@ CREATE TABLE `detalle_venta` (
   CONSTRAINT `chk_dv_cantidad` CHECK ((`cantidad` > 0)),
   CONSTRAINT `chk_dv_precio` CHECK ((`precioUnitario` >= 0)),
   CONSTRAINT `chk_dv_subtotal` CHECK ((`subtotal` = (`cantidad` * `precioUnitario`)))
-) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=21 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -314,7 +315,7 @@ CREATE TABLE `detalle_venta` (
 
 LOCK TABLES `detalle_venta` WRITE;
 /*!40000 ALTER TABLE `detalle_venta` DISABLE KEYS */;
-INSERT INTO `detalle_venta` VALUES (13,7,1,1,3200.00,3200.00,0.00),(14,7,4,1,3500.00,3500.00,0.00),(15,7,5,1,890.00,890.00,0.00),(16,8,1,1,3200.00,3200.00,0.00),(17,8,5,1,890.00,890.00,0.00),(18,8,6,1,220.00,220.00,0.00);
+INSERT INTO `detalle_venta` VALUES (13,7,1,1,3200.00,3200.00,0.00),(14,7,4,1,3500.00,3500.00,0.00),(15,7,5,1,890.00,890.00,0.00),(16,8,1,1,3200.00,3200.00,0.00),(17,8,5,1,890.00,890.00,0.00),(18,8,6,1,220.00,220.00,0.00),(19,21,1,3,3200.00,9600.00,0.00),(20,22,2,1,2450.00,2450.00,0.00);
 /*!40000 ALTER TABLE `detalle_venta` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -346,7 +347,7 @@ CREATE TABLE `devolucion` (
   CONSTRAINT `fk_dev_empleado` FOREIGN KEY (`idEmpleado`) REFERENCES `empleado` (`idEmpleado`),
   CONSTRAINT `fk_dev_encargado` FOREIGN KEY (`idEncargadoAutoriza`) REFERENCES `empleado` (`idEmpleado`),
   CONSTRAINT `fk_dev_venta` FOREIGN KEY (`folioVenta`) REFERENCES `venta` (`folioVenta`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -355,6 +356,7 @@ CREATE TABLE `devolucion` (
 
 LOCK TABLES `devolucion` WRITE;
 /*!40000 ALTER TABLE `devolucion` DISABLE KEYS */;
+INSERT INTO `devolucion` VALUES (1,20,1,1,'2026-11-29 13:32:33',180.00,1,'Efectivo','Error del cajero','Completada',NULL);
 /*!40000 ALTER TABLE `devolucion` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -371,7 +373,7 @@ CREATE TABLE `empleado` (
   `idLaboratorio` int DEFAULT NULL,
   `nombre` varchar(255) NOT NULL,
   `usuario` varchar(40) NOT NULL,
-  `contrasena` varchar(40) NOT NULL,
+  `contrasena` varchar(255) NOT NULL,
   `activo` tinyint(1) DEFAULT '1',
   `intentosContrasena` int DEFAULT '0',
   `bloqueadoHasta` datetime DEFAULT NULL,
@@ -390,7 +392,7 @@ CREATE TABLE `empleado` (
 
 LOCK TABLES `empleado` WRITE;
 /*!40000 ALTER TABLE `empleado` DISABLE KEYS */;
-INSERT INTO `empleado` VALUES (1,1,NULL,'Luis David Sosa Fernandez','sosa','admin123',1,0,NULL),(2,2,NULL,'Laura Sánchez','lsanchez','Venta123',1,0,NULL),(3,2,NULL,'Diego Morales','dmorales','Venta123',1,0,NULL),(4,3,NULL,'Dra. Fernanda Ortiz','fortiz','Opto123',1,0,NULL),(5,4,1,'Carlos Domínguez','cdominguez','Lab123',1,0,NULL),(6,4,2,'Héctor Vargas','hvargas','Lab123',1,0,NULL),(7,2,NULL,'Sofía Mendoza Ruiz','smendoza','Venta123',1,0,NULL);
+INSERT INTO `empleado` VALUES (1,1,NULL,'Luis David Sosa Fernandez','sosa','PBKDF2$100000$wJZwAhggU0Br4Qlrj+2svA==$gn0PiQuLpL1CIZNyVQ5HpFBVTQAq8KgBdTAtEmdFKvs=',1,0,NULL),(2,2,NULL,'Laura Sánchez','lsanchez','PBKDF2$100000$SZAEywF/+F8vbQedG1VZMA==$QFApk8xb4+rxsY8b2TJ/kPxklszaabsYK7zE3KeGxl0=',1,0,NULL),(3,2,NULL,'Diego Morales','dmorales','Venta123',1,0,NULL),(4,3,NULL,'Dra. Fernanda Ortiz','fortiz','Opto123',1,0,NULL),(5,4,1,'Carlos Domínguez','cdominguez','Lab123',1,0,NULL),(6,4,2,'Héctor Vargas','hvargas','Lab123',1,0,NULL),(7,2,NULL,'Sofía Mendoza Ruiz','smendoza','Venta123',1,0,NULL);
 /*!40000 ALTER TABLE `empleado` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -617,7 +619,7 @@ CREATE TABLE `pago_venta` (
   PRIMARY KEY (`idPago`),
   KEY `fk_pago_venta` (`folioVenta`),
   CONSTRAINT `fk_pago_venta` FOREIGN KEY (`folioVenta`) REFERENCES `venta` (`folioVenta`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -626,6 +628,7 @@ CREATE TABLE `pago_venta` (
 
 LOCK TABLES `pago_venta` WRITE;
 /*!40000 ALTER TABLE `pago_venta` DISABLE KEYS */;
+INSERT INTO `pago_venta` VALUES (1,21,'Efectivo',9350.00,NULL),(2,22,'Efectivo',2450.00,NULL);
 /*!40000 ALTER TABLE `pago_venta` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -916,7 +919,7 @@ CREATE TABLE `ticket` (
   PRIMARY KEY (`idTicket`),
   KEY `fk_ticket_venta` (`folioVenta`),
   CONSTRAINT `fk_ticket_venta` FOREIGN KEY (`folioVenta`) REFERENCES `venta` (`folioVenta`)
-) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -925,7 +928,7 @@ CREATE TABLE `ticket` (
 
 LOCK TABLES `ticket` WRITE;
 /*!40000 ALTER TABLE `ticket` DISABLE KEYS */;
-INSERT INTO `ticket` VALUES (1,1),(2,2),(3,3),(4,4),(5,5);
+INSERT INTO `ticket` VALUES (1,1),(2,2),(3,3),(4,4),(5,5),(6,21),(7,22);
 /*!40000 ALTER TABLE `ticket` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -967,7 +970,7 @@ CREATE TABLE `venta` (
   CONSTRAINT `fk_venta_empleado` FOREIGN KEY (`idEmpleado`) REFERENCES `empleado` (`idEmpleado`),
   CONSTRAINT `fk_venta_pedido` FOREIGN KEY (`idPedido`) REFERENCES `pedido` (`folioPedido`),
   CONSTRAINT `fk_venta_producto` FOREIGN KEY (`idProducto`) REFERENCES `producto` (`idProducto`)
-) ENGINE=InnoDB AUTO_INCREMENT=21 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -976,7 +979,7 @@ CREATE TABLE `venta` (
 
 LOCK TABLES `venta` WRITE;
 /*!40000 ALTER TABLE `venta` DISABLE KEYS */;
-INSERT INTO `venta` VALUES (1,1,NULL,4,2,6,'2026-11-17','Efectivo',220.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(2,1,NULL,6,2,7,'2026-11-17','Efectivo',340.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(3,1,NULL,1,2,4,'2026-11-17','Tarjeta',3500.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(4,2,NULL,2,2,8,'2026-11-18','Efectivo',120.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(5,2,NULL,5,3,5,'2026-11-18','Transferencia',890.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(6,2,NULL,5,2,4,'2026-11-18','Efectivo',3500.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(7,2,NULL,2,2,1,'2026-11-18','Efectivo',7590.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(8,3,NULL,5,2,1,'2026-11-18','Efectivo',4310.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(9,3,NULL,1,1,1,'2026-11-24','Efectivo',3200.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(10,3,NULL,1,1,2,'2026-11-24','Efectivo',2450.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(11,3,NULL,1,1,3,'2026-11-24','Efectivo',1100.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(12,3,NULL,1,1,4,'2026-11-24','Efectivo',3500.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(13,3,NULL,1,1,5,'2026-11-24','Efectivo',890.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(14,3,NULL,1,1,6,'2026-11-24','Efectivo',220.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(15,3,NULL,1,1,7,'2026-11-24','Efectivo',340.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(16,3,NULL,1,1,8,'2026-11-24','Efectivo',120.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(17,3,9,8,1,9,'2026-11-27','Efectivo',3270.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(18,3,10,5,1,9,'2026-11-27','Tarjeta',1400.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(19,3,11,3,1,10,'2026-11-27','Efectivo',1700.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(20,3,NULL,1,1,11,'2026-11-27','Efectivo',180.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0);
+INSERT INTO `venta` VALUES (1,1,NULL,4,2,6,'2026-11-17','Efectivo',220.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(2,1,NULL,6,2,7,'2026-11-17','Efectivo',340.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(3,1,NULL,1,2,4,'2026-11-17','Tarjeta',3500.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(4,2,NULL,2,2,8,'2026-11-18','Efectivo',120.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(5,2,NULL,5,3,5,'2026-11-18','Transferencia',890.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(6,2,NULL,5,2,4,'2026-11-18','Efectivo',3500.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(7,2,NULL,2,2,1,'2026-11-18','Efectivo',7590.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(8,3,NULL,5,2,1,'2026-11-18','Efectivo',4310.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(9,3,NULL,1,1,1,'2026-11-24','Efectivo',3200.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(10,3,NULL,1,1,2,'2026-11-24','Efectivo',2450.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(11,3,NULL,1,1,3,'2026-11-24','Efectivo',1100.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(12,3,NULL,1,1,4,'2026-11-24','Efectivo',3500.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(13,3,NULL,1,1,5,'2026-11-24','Efectivo',890.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(14,3,NULL,1,1,6,'2026-11-24','Efectivo',220.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(15,3,NULL,1,1,7,'2026-11-24','Efectivo',340.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(16,3,NULL,1,1,8,'2026-11-24','Efectivo',120.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(17,3,9,8,1,9,'2026-11-27','Efectivo',3270.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(18,3,10,5,1,9,'2026-11-27','Tarjeta',1400.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(19,3,11,3,1,10,'2026-11-27','Efectivo',1700.00,'Activa',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(20,3,NULL,1,1,11,'2026-11-27','Efectivo',180.00,'Cancelada',1,0.00,NULL,NULL,0,NULL,NULL,NULL,0),(21,4,NULL,1,2,1,'2026-11-29','Efectivo',9350.00,'Cancelada',1,250.00,10000.00,650.00,0,NULL,'Defecto','2026-11-29 13:36:29',0),(22,4,NULL,7,2,2,'2026-11-29','Efectivo',2450.00,'Cancelada',1,0.00,2500.00,50.00,0,NULL,'El cliente se arrepintio','2026-11-29 13:50:41',0);
 /*!40000 ALTER TABLE `venta` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
@@ -989,4 +992,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-28 21:45:48
+-- Dump completed on 2026-11-29 13:51:36

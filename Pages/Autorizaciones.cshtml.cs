@@ -4,67 +4,104 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
 using Proyecto.Services;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+[Authorize(Roles = "Encargado")]
+public class AutorizacionesModel : PageModel
 {
-    // HU-03 (SCRUM-21): bandeja del Encargado para resolver las
-    // solicitudes de autorización pendientes. Solo Encargado.
-    [Authorize(Roles = "Encargado")]
-    public class AutorizacionesModel : PageModel
+    private readonly MiApplicationDbContext _context;
+    private readonly AutorizacionService _authService;
+
+    public AutorizacionesModel(MiApplicationDbContext context, AutorizacionService authService)
     {
-        private readonly MiApplicationDbContext _context;
-        private readonly AutorizacionService _autorizaciones;
+        _context = context;
+        _authService = authService;
+    }
 
-        public AutorizacionesModel(MiApplicationDbContext context, AutorizacionService autorizaciones)
+    public List<Autorizacion> Pendientes { get; set; } = new();
+    public List<Autorizacion> HistorialReciente { get; set; } = new();
+
+    public async Task OnGetAsync()
+    {
+        Pendientes = await _context.Autorizaciones
+            .AsNoTracking()
+            .Include(a => a.IdEmpleadoSolicitaNavigation)
+            .Where(a => a.Estado == "Pendiente")
+            .OrderByDescending(a => a.FechaSolicitud)
+            .ToListAsync();
+
+        HistorialReciente = await _context.Autorizaciones
+            .AsNoTracking()
+            .Include(a => a.IdEmpleadoSolicitaNavigation)
+            .Include(a => a.IdEncargadoAutorizaNavigation)
+            .Where(a => a.Estado != "Pendiente")
+            .OrderByDescending(a => a.FechaResolucion)
+            .Take(50)
+            .ToListAsync();
+    }
+
+    // AUT-01: el Encargado resuelve con SU usuario y SU clave
+    // (re-autenticación verificada contra el hash con PasswordHelper,
+    // nunca en texto plano) y no puede autorizar sus propias solicitudes.
+    // AUT-02: el motivo es obligatorio al rechazar.
+    public async Task<IActionResult> OnPostResolverAsync(int idAutorizacion, bool aprobar, string? motivoRechazo, string? usuarioEncargado, string? claveEncargado)
+    {
+        if (!aprobar && string.IsNullOrWhiteSpace(motivoRechazo))
         {
-            _context = context;
-            _autorizaciones = autorizaciones;
-        }
-
-        public List<Autorizacion> Pendientes { get; set; } = new();
-        public List<Autorizacion> Resueltas { get; set; } = new();
-
-        public async Task OnGetAsync()
-        {
-            Pendientes = await _context.Autorizaciones
-                .Include(a => a.IdEmpleadoSolicitaNavigation)
-                .Where(a => a.Estado == "Pendiente")
-                .OrderBy(a => a.FechaSolicitud)
-                .ToListAsync();
-
-            Resueltas = await _context.Autorizaciones
-                .Include(a => a.IdEmpleadoSolicitaNavigation)
-                .Include(a => a.IdEncargadoAutorizaNavigation)
-                .Where(a => a.Estado != "Pendiente")
-                .OrderByDescending(a => a.FechaResolucion)
-                .Take(20)
-                .ToListAsync();
-        }
-
-        // El encargado aprueba con SU usuario y SU clave (re-autenticación).
-        // La acción sensible NO se ejecuta aquí: el empleado que la pidió
-        // vuelve a intentarla con el folio de la autorización aprobada.
-        public async Task<IActionResult> OnPostAprobarAsync(int id, string usuarioEncargado, string claveEncargado)
-        {
-            var (ok, error) = await _autorizaciones.ResolverAsync(id, usuarioEncargado, claveEncargado, aprobar: true);
-            TempData[ok ? "SuccessMessage" : "ErrorMessage"] = ok
-                ? $"Solicitud #{id} aprobada. Avisa al empleado que ya puede ejecutar la acción con ese folio."
-                : error;
+            TempData["ErrorMessage"] = "Para rechazar, escribe el motivo.";
             return RedirectToPage();
         }
 
-        public async Task<IActionResult> OnPostRechazarAsync(int id, string usuarioEncargado, string claveEncargado, string? motivoRechazo)
+        var solicitud = await _context.Autorizaciones
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.IdAutorizacion == idAutorizacion);
+        if (solicitud == null || solicitud.Estado != "Pendiente")
         {
-            if (string.IsNullOrWhiteSpace(motivoRechazo))
-            {
-                TempData["ErrorMessage"] = "Para rechazar, escribe el motivo.";
-                return RedirectToPage();
-            }
-            var (ok, error) = await _autorizaciones.ResolverAsync(id, usuarioEncargado, claveEncargado, aprobar: false, motivoRechazo);
-            TempData[ok ? "SuccessMessage" : "ErrorMessage"] = ok
-                ? $"Solicitud #{id} rechazada."
-                : error;
+            TempData["ErrorMessage"] = "La solicitud no existe o ya fue resuelta.";
             return RedirectToPage();
         }
+
+        if (string.IsNullOrWhiteSpace(usuarioEncargado) || string.IsNullOrWhiteSpace(claveEncargado))
+        {
+            TempData["ErrorMessage"] = "Ingresa tu usuario y tu clave de Encargado para resolver la solicitud.";
+            return RedirectToPage();
+        }
+
+        string usuarioLimpio = usuarioEncargado.Trim();
+        var encargado = await _context.Empleados
+            .Include(e => e.IdRolNavigation)
+            .FirstOrDefaultAsync(e => e.Activo
+                && e.Usuario == usuarioLimpio
+                && e.IdRolNavigation.NombreRol == "Encargado");
+
+        if (encargado == null || !PasswordHelper.VerifyPassword(claveEncargado, encargado.Contrasena, out bool rehash))
+        {
+            TempData["ErrorMessage"] = "Usuario o clave del encargado incorrectos, o el usuario no es Encargado.";
+            return RedirectToPage();
+        }
+
+        if (rehash)
+        {
+            encargado.Contrasena = PasswordHelper.HashPassword(claveEncargado);
+            await _context.SaveChangesAsync();
+        }
+
+        if (encargado.IdEmpleado == solicitud.IdEmpleadoSolicita)
+        {
+            TempData["ErrorMessage"] = "No puedes autorizar tu propia solicitud.";
+            return RedirectToPage();
+        }
+
+        var res = await _authService.ResolverSolicitudPendienteAsync(idAutorizacion, encargado.IdEmpleado, aprobar, motivoRechazo);
+        if (res.Autorizado)
+            TempData["SuccessMessage"] = res.Mensaje;
+        else
+            TempData["ErrorMessage"] = res.Mensaje;
+
+        return RedirectToPage();
     }
 }

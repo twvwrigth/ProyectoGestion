@@ -1,10 +1,19 @@
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
-using System.Security.Claims;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace Proyecto.Services;
 
-// HU-03 (SCRUM-21) "Autorizaciones y bitácora".
+public class ResultadoAutorizacion
+{
+    public bool Autorizado { get; set; }
+    public int? IdEncargadoAutoriza { get; set; }
+    public int? IdAutorizacionUsada { get; set; }
+    public string Mensaje { get; set; } = string.Empty;
+}
+
 public class AutorizacionService
 {
     private readonly MiApplicationDbContext _context;
@@ -14,248 +23,337 @@ public class AutorizacionService
         _context = context;
     }
 
-    // Tipos de acción sensible. Usar siempre estas constantes para que la
-    // bitácora y los filtros de /Bitacora coincidan.
-    public static class Acciones
+    public async Task<ResultadoAutorizacion> ResolverOSolicitarAsync(
+        int idEmpleadoActor,
+        bool actorEsEncargado,
+        string tipoAccion,
+        string motivo,
+        string? detalle = null,
+        string? folioReferencia = null,
+        string? contrasenaEncargado = null)
     {
-        public const string CancelacionVenta = "CancelacionVenta";
-        public const string Devolucion = "Devolucion";
-        public const string Descuento = "Descuento";
-        public const string CambioFormaPago = "CambioFormaPago";
-        public const string PrecioVenta = "PrecioVenta";
-        public const string RetiroEfectivo = "RetiroEfectivo";
-        public const string CorteConDiferencia = "CorteConDiferencia";
-        public const string AjusteInventario = "AjusteInventario";
-        public const string BajaProducto = "BajaProducto";
-    }
-
-    public static bool EsEncargado(ClaimsPrincipal usuario)
-        => usuario.IsInRole("Encargado") || usuario.IsInRole("Admin");
-
-    public static int IdEmpleadoDe(ClaimsPrincipal usuario)
-    {
-        var claim = usuario.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        return int.TryParse(claim, out int id) ? id : 0;
-    }
-
-    // Crea una solicitud Pendiente. Si ya existe una pendiente del mismo
-    // empleado, tipo y folio, devuelve esa en vez de duplicarla.
-    public async Task<Autorizacion> SolicitarAsync(int idSolicita, string tipoAccion,
-        string? folioReferencia, string motivo, string? detalle)
-    {
-        var existente = await _context.Autorizaciones
-            .FirstOrDefaultAsync(a => a.IdEmpleadoSolicita == idSolicita
-                && a.TipoAccion == tipoAccion
-                && a.Estado == "Pendiente"
-                && a.FolioReferencia == folioReferencia);
-        if (existente != null)
-            return existente;
-
-        var solicitud = new Autorizacion
+        if (actorEsEncargado)
         {
-            TipoAccion = tipoAccion,
-            FolioReferencia = folioReferencia,
-            IdEmpleadoSolicita = idSolicita,
-            FechaSolicitud = DateTime.Now,
-            Estado = "Pendiente",
-            Motivo = motivo,
-            Detalle = detalle,
-            Usada = false
-        };
-        _context.Autorizaciones.Add(solicitud);
-        await _context.SaveChangesAsync();
-        return solicitud;
-    }
+            return new ResultadoAutorizacion
+            {
+                Autorizado = true,
+                IdEncargadoAutoriza = idEmpleadoActor,
+                Mensaje = "Autorizado directamente por Encargado."
+            };
+        }
 
-    // Verifica que el usuario/clave correspondan a un Encargado activo.
-    // Devuelve el empleado encargado o null si no coincide.
-    public async Task<Empleado?> VerificarEncargadoAsync(string usuario, string clave)
-    {
-        if (string.IsNullOrWhiteSpace(usuario) || string.IsNullOrWhiteSpace(clave))
-            return null;
-
-        var encargado = await _context.Empleados
-            .Include(e => e.IdRolNavigation)
-            .FirstOrDefaultAsync(e => e.Usuario == usuario.Trim() && e.Activo);
-        if (encargado == null)
-            return null;
-        if (encargado.IdRolNavigation?.NombreRol != "Encargado")
-            return null;
-        // Comparación en texto plano, igual que el login (ver nota arriba).
-        if (encargado.Contrasena != clave)
-            return null;
-        return encargado;
-    }
-
-    // Aprueba o rechaza una solicitud Pendiente (página /Autorizaciones).
-    public async Task<(bool Ok, string? Error)> ResolverAsync(int idAutorizacion,
-        string usuarioEncargado, string claveEncargado, bool aprobar, string? motivoRechazo = null)
-    {
-        var solicitud = await _context.Autorizaciones.FindAsync(idAutorizacion);
-        if (solicitud == null)
-            return (false, $"No existe la solicitud #{idAutorizacion}.");
-        if (solicitud.Estado != "Pendiente")
-            return (false, $"La solicitud #{idAutorizacion} ya fue resuelta ({solicitud.Estado}).");
-
-        var encargado = await VerificarEncargadoAsync(usuarioEncargado, claveEncargado);
-        if (encargado == null)
-            return (false, "Usuario o clave del encargado incorrectos, o el usuario no es Encargado.");
-        if (encargado.IdEmpleado == solicitud.IdEmpleadoSolicita)
-            return (false, "No puedes autorizar tu propia solicitud.");
-
-        solicitud.Estado = aprobar ? "Aprobada" : "Rechazada";
-        solicitud.FechaResolucion = DateTime.Now;
-        solicitud.IdEncargadoAutoriza = encargado.IdEmpleado;
-        if (!aprobar && !string.IsNullOrWhiteSpace(motivoRechazo))
-            solicitud.Detalle = motivoRechazo.Trim();
-
-        await _context.SaveChangesAsync();
-
-        await RegistrarEnBitacoraAsync(
-            solicitud.IdEmpleadoSolicita,
-            encargado.IdEmpleado,
-            solicitud.TipoAccion,
-            solicitud.Estado,
-            solicitud.FolioReferencia,
-            solicitud.Motivo,
-            aprobar
-                ? $"Solicitud #{solicitud.IdAutorizacion} aprobada por {encargado.Nombre}."
-                : $"Solicitud #{solicitud.IdAutorizacion} rechazada por {encargado.Nombre}." +
-                  (string.IsNullOrWhiteSpace(motivoRechazo) ? "" : $" Motivo: {motivoRechazo.Trim()}"));
-
-        return (true, null);
-    }
-
-    // Autoriza en el acto: verifica las credenciales del encargado y crea
-    // la autorización directamente como Aprobada (sin pasar por Pendiente).
-    public async Task<(bool Ok, string? Error, Autorizacion? Autorizacion)> AutorizarEnElActoAsync(
-        string tipoAccion, string? folioReferencia, int idSolicita,
-        string usuarioEncargado, string claveEncargado, string motivo, string? detalle)
-    {
-        var encargado = await VerificarEncargadoAsync(usuarioEncargado, claveEncargado);
-        if (encargado == null)
-            return (false, "Usuario o clave del encargado incorrectos, o el usuario no es Encargado.", null);
-        if (encargado.IdEmpleado == idSolicita)
-            return (false, "No puedes autorizar tu propia acción.", null);
-
-        var autorizacion = new Autorizacion
+        // 1. Verificar si ingresó contraseña de un Encargado activo en el momento
+        if (!string.IsNullOrWhiteSpace(contrasenaEncargado))
         {
-            TipoAccion = tipoAccion,
-            FolioReferencia = folioReferencia,
-            IdEmpleadoSolicita = idSolicita,
-            IdEncargadoAutoriza = encargado.IdEmpleado,
-            FechaSolicitud = DateTime.Now,
-            FechaResolucion = DateTime.Now,
-            Estado = "Aprobada",
-            Motivo = motivo,
-            Detalle = detalle,
-            Usada = false
-        };
-        _context.Autorizaciones.Add(autorizacion);
-        await _context.SaveChangesAsync();
+            var encargados = await _context.Empleados
+                .Include(e => e.IdRolNavigation)
+                .Where(e => e.Activo && e.IdRolNavigation.NombreRol == "Encargado")
+                .ToListAsync();
 
-        await RegistrarEnBitacoraAsync(
-            idSolicita, encargado.IdEmpleado, tipoAccion, "Aprobada", folioReferencia, motivo,
-            $"Autorización #{autorizacion.IdAutorizacion} aprobada en el acto por {encargado.Nombre}.");
+            foreach (var enc in encargados)
+            {
+                if (PasswordHelper.VerifyPassword(contrasenaEncargado, enc.Contrasena, out bool rehash))
+                {
+                    if (rehash)
+                    {
+                        enc.Contrasena = PasswordHelper.HashPassword(contrasenaEncargado);
+                    }
 
-        return (true, null, autorizacion);
-    }
+                    var registroAuth = new Autorizacion
+                    {
+                        IdEmpleadoSolicita = idEmpleadoActor,
+                        IdEncargadoAutoriza = enc.IdEmpleado,
+                        TipoAccion = tipoAccion,
+                        FolioReferencia = folioReferencia,
+                        Motivo = motivo,
+                        Detalle = detalle,
+                        Estado = "Aprobada",
+                        Usada = true,
+                        FechaSolicitud = DateTime.Now,
+                        FechaResolucion = DateTime.Now
+                    };
+                    _context.Autorizaciones.Add(registroAuth);
+                    await _context.SaveChangesAsync();
 
-    // Devuelve la autorización solo si existe, está Aprobada, es del tipo
-    // pedido y todavía no se usó.
-    public async Task<Autorizacion?> ObtenerAprobadaAsync(int idAutorizacion, string tipoAccion)
-    {
-        var aut = await _context.Autorizaciones.FindAsync(idAutorizacion);
-        if (aut == null || aut.Estado != "Aprobada" || aut.Usada)
-            return null;
-        if (aut.TipoAccion != tipoAccion)
-            return null;
-        return aut;
-    }
+                    return new ResultadoAutorizacion
+                    {
+                        Autorizado = true,
+                        IdEncargadoAutoriza = enc.IdEmpleado,
+                        IdAutorizacionUsada = registroAuth.IdAutorizacion,
+                        Mensaje = $"Autorizado en sitio por {enc.Nombre}."
+                    };
+                }
+            }
 
-    public async Task MarcarUsadaAsync(int idAutorizacion)
-    {
-        var aut = await _context.Autorizaciones.FindAsync(idAutorizacion);
-        if (aut != null && !aut.Usada)
+            return new ResultadoAutorizacion
+            {
+                Autorizado = false,
+                Mensaje = "Contraseña de Encargado incorrecta."
+            };
+        }
+
+        // 2. Verificar si existe una autorización aprobada vigente (últimas 2 horas) y no usada.
+        // La aprobación está atada al folio: una aprobación para cancelar la
+        // venta A no puede usarse para cancelar la venta B (otro día u otro
+        // vendedor). Si el llamador no pasa folio, se mantiene el criterio
+        // anterior (la más reciente de ese empleado y acción).
+        var limiteVigencia = DateTime.Now.AddHours(-2);
+        var aprobada = await _context.Autorizaciones
+            .Where(a => a.IdEmpleadoSolicita == idEmpleadoActor
+                     && a.TipoAccion == tipoAccion
+                     && a.Estado == "Aprobada"
+                     && !a.Usada
+                     && a.FechaResolucion != null
+                     && a.FechaResolucion >= limiteVigencia
+                     && (folioReferencia == null || a.FolioReferencia == folioReferencia))
+            .OrderByDescending(a => a.FechaResolucion)
+            .FirstOrDefaultAsync();
+
+        if (aprobada != null)
         {
-            aut.Usada = true;
+            aprobada.Usada = true;
+            return new ResultadoAutorizacion
+            {
+                Autorizado = true,
+                IdEncargadoAutoriza = aprobada.IdEncargadoAutoriza,
+                IdAutorizacionUsada = aprobada.IdAutorizacion,
+                Mensaje = "Autorización aprobada aplicada."
+            };
+        }
+
+        // 3. Crear solicitud pendiente si no existe una idéntica pendiente
+        bool yaPendiente = await _context.Autorizaciones.AnyAsync(a =>
+            a.IdEmpleadoSolicita == idEmpleadoActor &&
+            a.TipoAccion == tipoAccion &&
+            a.Estado == "Pendiente" &&
+            a.FolioReferencia == folioReferencia);
+
+        if (!yaPendiente)
+        {
+            _context.Autorizaciones.Add(new Autorizacion
+            {
+                IdEmpleadoSolicita = idEmpleadoActor,
+                TipoAccion = tipoAccion,
+                FolioReferencia = folioReferencia,
+                Motivo = motivo,
+                Detalle = detalle,
+                Estado = "Pendiente",
+                Usada = false,
+                FechaSolicitud = DateTime.Now
+            });
             await _context.SaveChangesAsync();
         }
+
+        return new ResultadoAutorizacion
+        {
+            Autorizado = false,
+            Mensaje = "Se requiere autorización de un Encargado. Ingresa su contraseña o solicita aprobación en la Bandeja de Autorizaciones."
+        };
     }
 
-    // Puerta de entrada única para los handlers de acciones sensibles.
-    // Devuelve (Autorizado, Autorizacion, Mensaje):
-    //   - Autorizado = true: ejecutar la acción. Autorizacion es null
-    //     cuando quien ejecuta ya es Encargado (directo) o trae la
-    //     autorización aprobada en el acto / por folio.
-    //   - Autorizado = false: NO ejecutar. Mensaje dice qué pasó (solicitud
-    //     creada con su folio, o credenciales incorrectas).
-    public async Task<(bool Autorizado, Autorizacion? Autorizacion, string? Mensaje)> ResolverOSolicitarAsync(
-        ClaimsPrincipal usuarioActual, int idSolicita, string tipoAccion, string? folioReferencia,
-        int? idAutorizacion, string? usuarioEncargado, string? claveEncargado,
-        string motivo, string? detalle)
+    // Busca una autorización aprobada vigente (últimas 2 h) y sin usar,
+    // para este empleado, acción y folio. Es el mismo criterio que usa el
+    // paso 2 de ResolverOSolicitarAsync, más el filtro por folio: sirve
+    // para que, una vez aprobada una solicitud, completar la acción ya no
+    // pida volver a llenar el motivo (está guardado en la autorización).
+    public async Task<Autorizacion?> BuscarAprobadaVigenteAsync(
+        int idEmpleadoSolicita, string tipoAccion, string? folioReferencia)
     {
-        // 1. El Encargado (o Admin) ejecuta directo, sin solicitud.
-        if (EsEncargado(usuarioActual))
-            return (true, null, null);
+        var limiteVigencia = DateTime.Now.AddHours(-2);
+        return await _context.Autorizaciones
+            .Where(a => a.IdEmpleadoSolicita == idEmpleadoSolicita
+                     && a.TipoAccion == tipoAccion
+                     && a.Estado == "Aprobada"
+                     && !a.Usada
+                     && a.FechaResolucion != null
+                     && a.FechaResolucion >= limiteVigencia
+                     && (folioReferencia == null || a.FolioReferencia == folioReferencia))
+            .OrderByDescending(a => a.FechaResolucion)
+            .FirstOrDefaultAsync();
+    }
 
-        // 2. Trae un folio de autorización aprobada.
-        if (idAutorizacion.HasValue)
+    // Valida o consume una autorización para una acción sensible.
+    // A diferencia de ResolverOSolicitarAsync, aquí se puede verificar a un
+    // Encargado concreto (usuarioEncargado) y consumir una autorización
+    // aprobada específica (idAutorizacionPrevia), de un solo uso.
+    public async Task<ResultadoAutorizacion> ValidarOConsumirAutorizacionAsync(
+        int idEmpleadoSolicita,
+        bool esEncargadoActual,
+        string tipoAccion,
+        string? folioReferencia = null,
+        string? motivo = null,
+        string? detalle = null,
+        string? usuarioEncargado = null,
+        string? contrasenaEncargado = null,
+        int? idAutorizacionPrevia = null)
+    {
+        // 1. El actor ya es Encargado: autorizado directo.
+        if (esEncargadoActual)
         {
-            var aut = await ObtenerAprobadaAsync(idAutorizacion.Value, tipoAccion);
-            if (aut == null)
-                return (false, null, $"La autorización #{idAutorizacion.Value} no existe, no está aprobada para {tipoAccion} o ya fue usada.");
-            return (true, aut, null);
+            return new ResultadoAutorizacion
+            {
+                Autorizado = true,
+                IdEncargadoAutoriza = idEmpleadoSolicita,
+                Mensaje = "Autorizado directamente por Encargado."
+            };
         }
 
-        // 3. Trae las credenciales del encargado en el acto.
-        if (!string.IsNullOrWhiteSpace(usuarioEncargado) && !string.IsNullOrWhiteSpace(claveEncargado))
+        // 2. Consumir una autorización aprobada específica (un solo uso).
+        // Si ya no es válida, se sigue con los demás métodos.
+        if (idAutorizacionPrevia.HasValue)
         {
-            var (ok, error, aut) = await AutorizarEnElActoAsync(
-                tipoAccion, folioReferencia, idSolicita, usuarioEncargado!, claveEncargado!, motivo, detalle);
-            if (!ok)
-                return (false, null, error);
-            return (true, aut, null);
+            var previa = await _context.Autorizaciones.FirstOrDefaultAsync(a =>
+                a.IdAutorizacion == idAutorizacionPrevia.Value &&
+                a.Estado == "Aprobada" &&
+                !a.Usada);
+
+            if (previa != null)
+            {
+                previa.Usada = true;
+                await _context.SaveChangesAsync();
+
+                return new ResultadoAutorizacion
+                {
+                    Autorizado = true,
+                    IdEncargadoAutoriza = previa.IdEncargadoAutoriza,
+                    IdAutorizacionUsada = previa.IdAutorizacion,
+                    Mensaje = "Autorización aprobada aplicada."
+                };
+            }
         }
 
-        // 4. Nada de lo anterior: se crea la solicitud Pendiente.
-        var solicitud = await SolicitarAsync(idSolicita, tipoAccion, folioReferencia, motivo, detalle);
-        return (false, null,
-            $"Se requiere autorización del encargado. Se creó la solicitud #{solicitud.IdAutorizacion} (pendiente). " +
-            "Pide al encargado que la apruebe en Autorizaciones y vuelve a intentarlo con ese folio.");
+        // 3. Verificar usuario + contraseña de un Encargado (concreto o cualquiera).
+        if (!string.IsNullOrWhiteSpace(contrasenaEncargado))
+        {
+            var query = _context.Empleados
+                .Include(e => e.IdRolNavigation)
+                .Where(e => e.Activo && e.IdRolNavigation.NombreRol == "Encargado");
+
+            if (!string.IsNullOrWhiteSpace(usuarioEncargado))
+            {
+                string usuario = usuarioEncargado;
+                query = query.Where(e => e.Usuario == usuario);
+            }
+
+            foreach (var enc in await query.ToListAsync())
+            {
+                if (PasswordHelper.VerifyPassword(contrasenaEncargado, enc.Contrasena, out bool rehash))
+                {
+                    if (rehash)
+                    {
+                        enc.Contrasena = PasswordHelper.HashPassword(contrasenaEncargado);
+                    }
+
+                    var registroAuth = new Autorizacion
+                    {
+                        IdEmpleadoSolicita = idEmpleadoSolicita,
+                        IdEncargadoAutoriza = enc.IdEmpleado,
+                        TipoAccion = tipoAccion,
+                        FolioReferencia = folioReferencia,
+                        Motivo = motivo ?? string.Empty,
+                        Detalle = detalle,
+                        Estado = "Aprobada",
+                        Usada = true,
+                        FechaSolicitud = DateTime.Now,
+                        FechaResolucion = DateTime.Now
+                    };
+                    _context.Autorizaciones.Add(registroAuth);
+                    await _context.SaveChangesAsync();
+
+                    return new ResultadoAutorizacion
+                    {
+                        Autorizado = true,
+                        IdEncargadoAutoriza = enc.IdEmpleado,
+                        IdAutorizacionUsada = registroAuth.IdAutorizacion,
+                        Mensaje = $"Autorizado en sitio por {enc.Nombre}."
+                    };
+                }
+            }
+
+            return new ResultadoAutorizacion
+            {
+                Autorizado = false,
+                Mensaje = "Usuario o contraseña de Encargado incorrectos."
+            };
+        }
+
+        // 4. Sin credenciales: buscar una aprobada vigente y consumirla; si no
+        // hay, crear la solicitud pendiente (misma lógica que ResolverOSolicitarAsync).
+        return await ResolverOSolicitarAsync(
+            idEmpleadoSolicita,
+            false,
+            tipoAccion,
+            motivo ?? string.Empty,
+            detalle,
+            folioReferencia,
+            null);
     }
 
-    // Llamar DESPUÉS de ejecutar la acción sensible: marca la
-    // autorización como usada (si la hubo) y escribe el registro en
-    // Bitacora. Cuando quien ejecutó ya es Encargado, la autorización es
-    // null y el encargado registrado es él mismo.
-    public async Task CerrarAutorizacionAsync(Autorizacion? autorizacion, int idEmpleado,
-        string tipoAccion, string? folioReferencia, string motivo, string cambioRealizado)
+    public async Task<ResultadoAutorizacion> ResolverSolicitudPendienteAsync(
+        int idAutorizacion,
+        int idEncargado,
+        bool aprobar,
+        string? motivoRechazo = null)
     {
-        int idEncargado = autorizacion?.IdEncargadoAutoriza ?? idEmpleado;
-        if (autorizacion != null)
-            await MarcarUsadaAsync(autorizacion.IdAutorizacion);
-        await RegistrarEnBitacoraAsync(idEmpleado, idEncargado, tipoAccion, "Aprobada",
-            folioReferencia, motivo, cambioRealizado);
+        var auth = await _context.Autorizaciones.FirstOrDefaultAsync(a => a.IdAutorizacion == idAutorizacion);
+        if (auth == null || auth.Estado != "Pendiente")
+        {
+            return new ResultadoAutorizacion
+            {
+                Autorizado = false,
+                Mensaje = "La solicitud no existe o ya fue resuelta."
+            };
+        }
+
+        auth.IdEncargadoAutoriza = idEncargado;
+        auth.FechaResolucion = DateTime.Now;
+        auth.Estado = aprobar ? "Aprobada" : "Rechazada";
+
+        if (!aprobar && !string.IsNullOrWhiteSpace(motivoRechazo))
+        {
+            auth.Detalle = string.IsNullOrWhiteSpace(auth.Detalle)
+                ? $"Rechazada: {motivoRechazo.Trim()}"
+                : $"{auth.Detalle} | Rechazada: {motivoRechazo.Trim()}";
+        }
+
+        RegistrarBitacoraSinGuardar(
+            idEmpleado: auth.IdEmpleadoSolicita,
+            idEncargado: idEncargado,
+            tipoAccion: aprobar ? $"Aprobación: {auth.TipoAccion}" : $"Rechazo: {auth.TipoAccion}",
+            folioReferencia: auth.FolioReferencia ?? auth.IdAutorizacion.ToString(),
+            cambioRealizado: auth.Detalle ?? auth.Motivo,
+            motivo: aprobar ? auth.Motivo : (motivoRechazo ?? auth.Motivo),
+            estado: auth.Estado);
+
+        await _context.SaveChangesAsync();
+
+        return new ResultadoAutorizacion
+        {
+            Autorizado = true,
+            Mensaje = aprobar ? "Solicitud aprobada correctamente." : "Solicitud rechazada."
+        };
     }
 
-    // Escribe una fila en Bitacora. Llenar FechaReporte (fecha) y FechaHora.
-    public async Task RegistrarEnBitacoraAsync(int idEmpleado, int idEncargado,
-        string tipoAccion, string estado, string? folioReferencia, string motivo, string cambioRealizado)
+    public void RegistrarBitacoraSinGuardar(
+        int idEmpleado,
+        int idEncargado,
+        string tipoAccion,
+        string? folioReferencia,
+        string? cambioRealizado,
+        string? motivo,
+        string? estado = "Aplicado")
     {
-        var ahora = DateTime.Now;
         _context.Bitacoras.Add(new Bitacora
         {
             IdEmpleado = idEmpleado,
             IdEncargado = idEncargado,
-            FechaReporte = DateOnly.FromDateTime(ahora),
-            FechaHora = ahora,
+            FechaReporte = DateOnly.FromDateTime(DateTime.Now),
+            FechaHora = DateTime.Now,
             TipoAccion = tipoAccion,
-            Estado = estado,
             FolioReferencia = folioReferencia,
+            CambioRealizado = cambioRealizado,
             Motivo = motivo,
-            CambioRealizado = cambioRealizado
+            Estado = estado
         });
-        await _context.SaveChangesAsync();
     }
 }

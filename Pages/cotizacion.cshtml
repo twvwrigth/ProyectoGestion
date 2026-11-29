@@ -1,5 +1,5 @@
 @page
-@model Proyecto.Pages.CotizacionModel
+@model Proyecto.Pages.cotizacionModel
 @{
     ViewData["Title"] = "Cotización de Lente Graduado";
 }
@@ -15,7 +15,7 @@
         </a>
     </li>
     <li class="nav-item">
-        <!-- Pestaña Inactiva: Lista de cotizaciones (Ajusta el 'asp-page' al nombre real de tu vista) -->
+        <!-- Pestaña Inactiva: Lista de cotizaciones -->
         <a class="nav-link text-secondary hover-primary" asp-page="/ListaCotizaciones">
             <i class="bi bi-list-ul me-1"></i> Lista de Cotizaciones
         </a>
@@ -29,7 +29,7 @@
             </h4>
             <a asp-page="/Index" class="btn btn-light btn-sm">Regresar</a>
         </div>
-        
+
         <div class="card-body">
             <!-- Alerta dinámica si no hay recetas -->
             <div id="alertaReceta" class="alert alert-warning d-none" role="alert">
@@ -37,559 +37,666 @@
                 <span id="mensajeReceta">El cliente no cuenta con recetas registradas.</span>
             </div>
 
-            <form method="post" id="formCotizacion">
+            <form method="post" asp-page-handler="GuardarCotizacion" id="formCotizacion">
+                <input type="hidden" asp-for="ConvertirAPedido" id="inpConvertirPedido" value="false" />
+                <input type="hidden" asp-for="ApartadoJson" id="inpApartadoJson" value="[]" />
                 <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
 
                 <!-- Sección 1: Cliente y Receta -->
                 <div class="row g-3 mb-4">
                     <div class="col-md-6">
-                        <label asp-for="Input.IdCliente" class="form-label fw-bold">Cliente <span
-                            class="text-danger">*</span></label>
-                            <select asp-for="Input.IdCliente" asp-items="Model.ClientesSelectList" class="form-select"
-                                    id="clienteSelect" onchange="cargarRecetasCliente(this.value)" required>
-                                <option value="" selected disabled>Seleccione un cliente...</option>
-                            </select>
+                        <label asp-for="ClienteId" class="form-label fw-bold">Cliente <span class="text-danger">*</span></label>
+                        <select asp-for="ClienteId" id="clienteSelect" class="form-select" onchange="filtrarRecetasCliente()" required>
+                            <option value="" selected disabled>Seleccione un cliente...</option>
+                            @foreach (var c in Model.ClientesList)
+                            {
+                                <option value="@c.IdCliente" data-tel="@(c.Telefono ?? "")">@c.Nombre (@(c.Telefono ?? "Sin tel."))</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="RecetaId" class="form-label fw-bold">Receta del Optometrista <span class="text-danger">*</span></label>
+                        <select asp-for="RecetaId" id="recetaSelect" class="form-select" onchange="onRecetaChange()" disabled required>
+                            <option value="" selected disabled>Primero seleccione un cliente...</option>
+                            @foreach (var r in Model.RecetasTodas)
+                            {
+                                <option value="@r.IdReceta" data-cliente="@r.IdCliente"
+                                        data-externa="@(r.RecetaExterna ? "true" : "false")"
+                                        data-minima-id="@(r.MicaMinimaNavigation?.IdMica ?? 0)"
+                                        data-minima-nombre="@(r.MicaMinimaNavigation == null ? "Sin mica mínima sugerida" : r.MicaMinimaNavigation.Material + " (" + (r.MicaMinimaNavigation.Tratamiento ?? "Sin tratamiento") + ")")"
+                                        data-minima-precio="@(r.MicaMinimaNavigation?.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0")"
+                                        data-recomendada-id="@(r.MicaRecomendadaNavigation?.IdMica ?? 0)"
+                                        data-recomendada-nombre="@(r.MicaRecomendadaNavigation == null ? "Sin mica recomendada sugerida" : r.MicaRecomendadaNavigation.Material + " (" + (r.MicaRecomendadaNavigation.Tratamiento ?? "Sin tratamiento") + ")")"
+                                        data-recomendada-precio="@(r.MicaRecomendadaNavigation?.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0")"
+                                        disabled="@(r.Vigencia < DateOnly.FromDateTime(DateTime.Today) ? "disabled" : null)">
+                                    Receta #@r.IdReceta (@r.Fecha.ToString("dd/MM/yyyy")) - OD: @r.EsferaOD/@r.CilindroOD | OI: @r.EsferaOI/@r.CilindroOI@(r.Vigencia < DateOnly.FromDateTime(DateTime.Today) ? " - [VENCIDA]" : "")
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Sección 2: Micas Sugeridas y Selección Manual Alternativa -->
+                <div class="card mb-4 border-info">
+                    <div class="card-header bg-info text-dark fw-bold">
+                        Opciones de Micas (Sugeridas por Receta o Selección Manual)
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center mb-3">
+                            <div class="col-md-6 border-end">
+                                <h6 class="text-secondary fw-bold">Opción Mínima</h6>
+                                <p class="mb-1" id="lblMicaMinima">Seleccione una receta...</p>
+                                <h5 class="text-primary fw-bold" id="precioMinimaText">$0.00</h5>
+                                <button type="button" class="btn btn-sm btn-outline-primary mt-1" id="btnMinima" onclick="seleccionarMicaSugerida('minima')" disabled>
+                                    Seleccionar Mínima
+                                </button>
+                            </div>
+                            <div class="col-md-6">
+                                <h6 class="text-success fw-bold">Opción Recomendada</h6>
+                                <p class="mb-1" id="lblMicaRecomendada">Seleccione una receta...</p>
+                                <h5 class="text-success fw-bold" id="precioRecomendadaText">$0.00</h5>
+                                <button type="button" class="btn btn-sm btn-success mt-1" id="btnRecomendada" onclick="seleccionarMicaSugerida('recomendada')" disabled>
+                                    Seleccionar Recomendada
+                                </button>
+                            </div>
                         </div>
 
-                        <div class="col-md-6">
-                            <label asp-for="Input.IdReceta" class="form-label fw-bold">Receta del Optometrista <span
-                                class="text-danger">*</span></label>
-                                <select asp-for="Input.IdReceta" class="form-select" id="recetaSelect"
-                                        onchange="validarSeleccionPrevia()" disabled required>
-                                    <option value="" selected disabled>Primero seleccione un cliente...</option>
+                        <hr class="text-muted">
+
+                        <!-- Menú desplegable para selección manual si no quiere las sugerencias -->
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-8">
+                                <label asp-for="MicaId" class="form-label fw-bold text-dark">¿El cliente prefiere otra mica diferente? (Selección Manual)</label>
+                                <select asp-for="MicaId" id="selectMicaManual" class="form-select" onchange="recalcularCotizacion()" disabled>
+                                    <option value="" data-precio="0">-- Sin mica / Mica propia del paciente --</option>
+                                    @foreach (var m in Model.MicasCatalogo)
+                                    {
+                                        <option value="@m.IdMica" data-precio="@m.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-nombre="@m.Material - @(m.Tratamiento ?? "Sin tratamiento") (@m.RangoGraduacion)">
+                                            @m.Material - @m.Tratamiento (@m.RangoGraduacion) - $@(m.Precio.ToString("0.00"))
+                                        </option>
+                                    }
                                 </select>
                             </div>
-                        </div>
-
-                        <!-- Sección 2: Micas Sugeridas y Selección Manual Alternativa -->
-                        <div class="card mb-4 border-info">
-                            <div class="card-header bg-info text-dark fw-bold">
-                                Opciones de Micas (Sugeridas por Receta o Selección Manual)
-                            </div>
-                            <div class="card-body">
-                                <div class="row text-center mb-3">
-                                    <div class="col-md-6 border-end">
-                                        <h6 class="text-secondary fw-bold">Opción Mínima</h6>
-                                        <p class="mb-1" id="lblMicaMinima">Seleccione una receta...</p>
-                                        <h5 class="text-primary fw-bold" id="precioMinimaText">$0.00</h5>
-                                        <button type="button" class="btn btn-sm btn-outline-primary mt-1" id="btnMinima"
-                                                onclick="seleccionarMicaSugerida('minima')" disabled>
-                                            Seleccionar Mínima
-                                        </button>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <h6 class="text-success fw-bold">Opción Recomendada</h6>
-                                        <p class="mb-1" id="lblMicaRecomendada">Seleccione una receta...</p>
-                                        <h5 class="text-success fw-bold" id="precioRecomendadaText">$0.00</h5>
-                                        <button type="button" class="btn btn-sm btn-success mt-1" id="btnRecomendada"
-                                                onclick="seleccionarMicaSugerida('recomendada')" disabled>
-                                            Seleccionar Recomendada
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <hr class="text-muted">
-
-                                <!-- Menú desplegable para selección manual si no quiere las sugerencias -->
-                                <div class="row g-3 align-items-end">
-                                    <div class="col-md-8">
-                                        <label class="form-label fw-bold text-dark">¿El cliente prefiere otra mica diferente?
-                                            (Selección Manual)</label>
-                                            <select id="selectMicaManual" class="form-select" disabled>
-                                                <option value="" selected disabled>Seleccione una mica del catálogo general...
-                                                </option>
-                                                @foreach (var m in Model.MicasSelectList)
-                                                {
-                                                    <option value="@m.Value">@m.Text</option>
-                                                }
-                                            </select>
-                                        </div>
-                                        <div class="col-md-4 text-end">
-                                            <button type="button" class="btn btn-dark btn-sm w-100" id="btnAgregarMicaManual"
-                                                    onclick="agregarMicaManualAlApartado()" disabled>
-                                                <i class="bi bi-plus-circle me-1"></i> Añadir Mica Manual al Apartado
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Sección 3: Selección por Categorías y Productos (Bloqueados por defecto) -->
-                            <div class="card mb-4 border-secondary">
-                                <div class="card-header bg-secondary text-white fw-bold">
-                                    Selección de Productos por Categoría <span id="avisoBloqueo"
-                                                                               class="text-warning small ms-2">(Seleccione cliente y receta para desbloquear)</span>
-                                </div>
-                                <div class="card-body">
-                                    <div class="row g-3 mb-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-bold">1. Seleccionar Categoría</label>
-                                            <select id="selectCategoria" class="form-select"
-                                                    onchange="cargarProductosPorCategoria(this.value)" disabled>
-                                                <option value="" selected disabled>Seleccione una categoría...</option>
-                                                @foreach (var cat in Model.CategoriasSelectList)
-                                                {
-                                                    <option value="@cat.Value">@cat.Text</option>
-                                                }
-                                            </select>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-bold">2. Seleccionar Producto</label>
-                                            <select id="selectProducto" class="form-select" disabled>
-                                                <option value="" selected disabled>Primero seleccione una categoría...</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="text-end">
-                                        <button type="button" class="btn btn-success btn-sm" id="btnAgregarApartado"
-                                                onclick="agregarAlApartado()" disabled>
-                                            <i class="bi bi-plus-circle me-1"></i> Añadir al Apartado
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Sección 4: Apartado de Productos Seleccionados -->
-                            <div class="card mb-4 border-dark">
-                                <div class="card-header bg-dark text-white fw-bold">
-                                    Apartado / Productos a Cobrar
-                                </div>
-                                <div class="card-body">
-                                    <div class="table-responsive">
-                                        <table class="table table-bordered table-striped align-middle" id="tablaApartado">
-                                            <thead class="table-light">
-                                                <tr>
-                                                    <th>Producto / Mica</th>
-                                                    <th>Precio Unitario</th>
-                                                    <th class="text-center">Acciones</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <tr id="filaVacia">
-                                                    <td colspan="3" class="text-center text-muted">No hay productos agregados en el
-                                                        apartado.</td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Mensaje dinámico de bonificación por examen -->
-                                <div id="alertaBonificacion" class="alert py-2 mb-4 d-none" role="alert">
-                                    <i class="bi bi-info-circle-fill me-2"></i>
-                                    <span id="textoBonificacion"></span>
-                                </div>
-
-                                <!-- Inputs ocultos para enviar datos al backend de forma segura -->
-                                <input type="hidden" asp-for="Input.BonificacionExamen" id="inputBonificacionExamen" value="false" />
-                                <input type="hidden" asp-for="Input.DetalleCotizacion" id="detalleCotizacionInput" />
-
-                                <!-- Total y Guardado -->
-                                <div class="card bg-light border-primary">
-                                    <div class="card-body d-flex justify-content-between align-items-center">
-                                        <small class="text-muted">* Una cotización guardada tiene una vigencia exacta de <strong>15
-                                            días</strong>[cite: 8].</small>
-                                            <div class="text-end">
-                                                <span class="text-uppercase fw-bold text-secondary">Total a Cobrar:</span>
-                                                <h3 class="text-primary fw-bold mb-0" id="lblTotal">$0.00</h3>
-                                                <input type="hidden" asp-for="Input.TotalCalculado" id="totalCalculadoInput" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="mt-4 text-end">
-                                        <button type="submit" class="btn btn-primary px-5 py-2 fw-bold">
-                                            <i class="bi bi-save me-1"></i> Guardar y Cobrar Cotización
-                                        </button>
-                                    </div>
-                                </form>
+                            <div class="col-md-4 text-end">
+                                <button type="button" class="btn btn-dark btn-sm w-100" id="btnAgregarMicaManual" onclick="agregarMicaManualAlApartado()" disabled>
+                                    <i class="bi bi-plus-circle me-1"></i> Añadir Mica Manual al Apartado
+                                </button>
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    @section Scripts {
-                        <script>
-                            let productosApartado = [];
-                            let recetaActualData = null;
-
-                            // Variable global con el precio del examen obtenido de la BD
-                            const descuentoExamenConfigurado = @Model.PrecioExamenConfigurado.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-                            @* El éxito al guardar se muestra con el toast global
-                               (_ToastExito en el _Layout), no con modal. *@
-
-                                document.getElementById('formCotizacion').addEventListener('submit', function (e) {
-                                    e.preventDefault();
-                                    const cliente = document.getElementById('clienteSelect').value;
-                                    const receta = document.getElementById('recetaSelect').value;
-
-                                    if (!cliente || !receta) {
-                                        Swal.fire('Atención', 'Debe seleccionar obligatoriamente un cliente y su receta médica.', 'warning');
-                                        return;
+                <!-- Sección 3: Selección por Categorías y Productos (Bloqueados por defecto) -->
+                <div class="card mb-4 border-secondary">
+                    <div class="card-header bg-secondary text-white fw-bold">
+                        Selección de Productos por Categoría <span id="avisoBloqueo" class="text-warning small ms-2">(Seleccione cliente y receta para desbloquear)</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Categoría</label>
+                                <select id="selectCategoria" class="form-select" onchange="cargarProductosPorCategoria(this.value)" disabled>
+                                    <option value="">-- Seleccione categoría --</option>
+                                    @foreach (var cat in Model.Categorias)
+                                    {
+                                        <option value="@cat.IdCategoria">@cat.NombreCategoria</option>
                                     }
-
-                                    if (productosApartado.length === 0) {
-                                        Swal.fire('Atención', 'Debe agregar al menos un producto al apartado antes de guardar.', 'warning');
-                                        return;
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label asp-for="ArmazonId" class="form-label fw-bold">Seleccionar Producto del Catálogo</label>
+                                <select asp-for="ArmazonId" id="selectProducto" class="form-select" disabled>
+                                    <option value="" data-precio="0">-- Primero seleccione una categoría --</option>
+                                    @foreach (var a in Model.ArmazonesDisponibles)
+                                    {
+                                        <option value="@a.IdProducto" data-precio="@a.Precio.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-nombre="@a.Nombre">
+                                            @a.Nombre - $@a.Precio.ToString("0.00") (Stock: @(a.Existencia ?? 0))
+                                        </option>
                                     }
+                                </select>
+                            </div>
+                            <div class="col-md-3 text-end">
+                                <button type="button" class="btn btn-success btn-sm w-100" id="btnAgregarApartado" onclick="agregarAlApartado()" disabled>
+                                    <i class="bi bi-plus-circle me-1"></i> Añadir al Apartado
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
-                                    // <-- ESTA LÍNEA ES LA QUE FALTABA O SE OMITIÓ EN EL SCRIPT -->
-                                    const descripcionProductos = productosApartado.map(p => p.nombre).join(' | ');
-                                    document.getElementById('detalleCotizacionInput').value = descripcionProductos;
+                <!-- Sección 4: Apartado de Productos Seleccionados -->
+                <div class="card mb-4 border-dark">
+                    <div class="card-header bg-dark text-white fw-bold">
+                        Apartado / Productos a Cobrar
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-striped align-middle" id="tablaApartado">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Producto / Mica</th>
+                                        <th>Precio Unitario</th>
+                                        <th class="text-center">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr id="filaVacia">
+                                        <td colspan="3" class="text-center text-muted">No hay productos agregados en el apartado.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
 
-                                    const total = document.getElementById('lblTotal').innerText;
-                                    Swal.fire({
-                                        title: '¿Confirmar cobro y cotización?',
-                                        text: `El monto total del apartado es de ${total}. ¿Desea registrar esta cotización?`,
-                                        icon: 'question',
-                                        showCancelButton: true,
-                                        confirmButtonColor: '#0d6efd',
-                                        cancelButtonColor: '#6c757d',
-                                        confirmButtonText: 'Sí, cobrar y guardar',
-                                        cancelButtonText: 'Cancelar'
-                                    }).then((result) => {
-                                        if (result.isConfirmed) {
-                                            this.submit();
-                                        }
-                                    });
-                                });
+                <!-- Mensaje dinámico de bonificación por examen -->
+                <div id="alertaBonificacion" class="alert py-2 mb-4 d-none" role="alert">
+                    <i class="bi bi-info-circle-fill me-2"></i>
+                    <span id="textoBonificacion"></span>
+                </div>
 
-                            function cargarRecetasCliente(idCliente) {
-                                if (!idCliente) return;
+                <!-- Bonificación de examen pagado -->
+                <div class="form-check form-switch mb-4">
+                    <input class="form-check-input" type="checkbox" asp-for="AplicarBonificacionExamen" id="chkBonifCot" onchange="recalcularCotizacion()" />
+                    <label class="form-check-label text-success fw-semibold" for="chkBonifCot">
+                        Bonificar Examen Pagado (-$@Model.PrecioExamenActual.ToString("0.00"))
+                    </label>
+                </div>
 
-                                bloquearSeccionProductos();
-                                limpiarTarjetaMicas();
+                <!-- Descuento adicional (requiere autorización de Encargado) -->
+                <div class="card mb-4 border-warning">
+                    <div class="card-header bg-warning text-dark fw-bold">
+                        Descuento Adicional (Requiere Autorización de Encargado)
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2">
+                            <label asp-for="DescuentoExtra" class="form-label fw-bold mb-1">Descuento Adicional ($)</label>
+                            <input asp-for="DescuentoExtra" id="inpDescCot" type="number" step="0.01" min="0" value="0" class="form-control" oninput="toggleAuthCot(); recalcularCotizacion();" />
+                        </div>
 
-                                const recetaSelect = document.getElementById('recetaSelect');
-                                const alertaReceta = document.getElementById('alertaReceta');
-
-                                recetaSelect.innerHTML = '<option value="" selected disabled>Cargando recetas...</option>';
-                                recetaSelect.disabled = true;
-                                alertaReceta.classList.add('d-none');
-
-                                fetch(`?handler=RecetasPorCliente&idCliente=${idCliente}`)
-                                    .then(response => response.json())
-                                    .then(data => {
-                                        recetaSelect.innerHTML = '<option value="" selected disabled>Seleccione una receta...</option>';
-
-                                        if (data.length === 0) {
-                                            alertaReceta.classList.remove('d-none');
-                                            const mensajeReceta = document.getElementById('mensajeReceta');
-                                            mensajeReceta.innerHTML = `
-                                                                                                                            <strong>El cliente no cuenta con recetas registradas.</strong> 
-                                                                                                                            <div class="mt-2">
-                                                                                                                                <a href="/Examen?idCliente=${idCliente}" class="btn btn-sm btn-dark me-2">
-                                                                                                                                    <i class="bi bi-plus-circle"></i> Registrar Receta Externa
-                                                                                                                                </a>
-                                                                                                                                <button type="button" class="btn btn-sm btn-outline-dark" onclick="enviarAListaEspera(${idCliente})">
-                                                                                                                                    <i class="bi bi-clock-history"></i> Añadir a Lista de Espera (Examen)
-                                                                                                                                </button>
-                                                                                                                            </div>`;
-                                            recetaSelect.disabled = true;
-                                            return;
-                                        }
-
-                                        alertaReceta.classList.add('d-none');
-                                        recetaSelect.disabled = false;
-
-                                        data.forEach((r, index) => {
-                                            let texto = `Receta del ${r.fechaStr} (Vigencia: ${r.vigenciaStr})`;
-                                            if (r.esVencida) texto += " - [VENCIDA]";
-
-                                            const opt = document.createElement('option');
-                                            opt.value = r.idReceta;
-                                            opt.textContent = texto;
-
-                                            opt.dataset.minimanombre = r.minimaNombre;
-                                            opt.dataset.minimaprecio = r.minimaPrecio;
-                                            opt.dataset.recomendadanombre = r.recomendadaNombre;
-                                            opt.dataset.recomendadaprecio = r.recomendadaPrecio;
-                                            opt.dataset.recetaexterna = (r.recetaExterna === true || r.recetaExterna === 1 || r.recetaExterna === "1" || r.recetaExterna === "True");
-
-                                            recetaSelect.appendChild(opt);
-
-                                            if (index === 0 && !r.esVencida) {
-                                                recetaSelect.value = r.idReceta;
-                                                recetaSelect.dispatchEvent(new Event('change'));
-                                            }
-                                        });
-                                    });
+                        <div id="bloqueAuthCot" class="p-2 bg-warning-subtle border rounded mb-2 d-none">
+                            <div class="fw-bold mb-1">Requiere Autorización de Encargado</div>
+                            <input asp-for="MotivoDescuento" class="form-control mb-2" placeholder="Motivo del descuento..." />
+                            @if (!User.IsInRole("Encargado"))
+                            {
+                                <div class="row g-1 mb-1">
+                                    <div class="col-6">
+                                        <input asp-for="EncargadoUsuario" class="form-control" placeholder="Usuario Encargado" />
+                                    </div>
+                                    <div class="col-6">
+                                        <input asp-for="EncargadoContrasena" type="password" class="form-control" placeholder="Contraseña" />
+                                    </div>
+                                </div>
+                                <input asp-for="IdAutorizacionAprobada" type="number" class="form-control" placeholder="O Folio Autorización Previa" />
                             }
+                        </div>
+                    </div>
+                </div>
 
-                            document.getElementById('recetaSelect').addEventListener('change', function () {
-                                const opt = this.options[this.selectedIndex];
-                                if (opt && opt.dataset.minimanombre) {
-                                    
-                                    const esExterna = opt.dataset.recetaexterna === 'true';
+                <!-- Validez y observaciones -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label asp-for="DiasValidez" class="form-label fw-bold">Validez de Cotización (días)</label>
+                        <input asp-for="DiasValidez" id="inpDiasValidez" type="number" min="1" max="60" value="15" class="form-control" oninput="actualizarNotaVigencia()" />
+                    </div>
+                    <div class="col-md-8">
+                        <label asp-for="NotasAdicionales" class="form-label fw-bold">Observaciones para Taller / Cliente</label>
+                        <input asp-for="NotasAdicionales" maxlength="250" class="form-control" />
+                    </div>
+                </div>
 
-                                    recetaActualData = {
-                                        minimaNombre: opt.dataset.minimanombre,
-                                        minimaPrecio: parseFloat(opt.dataset.minimaprecio) || 0,
-                                        recomendadaNombre: opt.dataset.recomendadanombre,
-                                        recomendadaPrecio: parseFloat(opt.dataset.recomendadaprecio) || 0,
-                                        recetaExterna: esExterna
-                                    };
-                                    actualizarTarjetaMicas(recetaActualData);
+                <!-- Total y Guardado -->
+                <div class="card bg-light border-primary">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="small mb-1">Micas: <strong id="lblPrecioMica">$0.00</strong> &nbsp;·&nbsp; Armazón: <strong id="lblPrecioArmazon">$0.00</strong></div>
+                            <small class="text-muted">* Una cotización guardada tiene una vigencia exacta de <strong><span id="lblDiasVigencia">15</span> días</strong>.</small>
+                        </div>
+                        <div class="text-end">
+                            <span class="text-uppercase fw-bold text-secondary">Total a Cobrar:</span>
+                            <h3 class="text-primary fw-bold mb-0" id="lblTotal">$0.00</h3>
+                        </div>
+                    </div>
+                </div>
 
-                                    // GESTIÓN AUTOMÁTICA DEL MENSAJE Y DESCUENTO DE EXAMEN
-                                    const alertaBon = document.getElementById('alertaBonificacion');
-                                    const textoBon = document.getElementById('textoBonificacion');
-                                    const inputBon = document.getElementById('inputBonificacionExamen');
+                <div class="mt-4 text-end">
+                    <button type="submit" class="btn btn-primary px-5 py-2 fw-bold" onclick="document.getElementById('inpConvertirPedido').value='false'">
+                        <i class="bi bi-save me-1"></i> Guardar y Cobrar Cotización
+                    </button>
+                    <button type="button" class="btn btn-success px-5 py-2 fw-bold ms-2" data-bs-toggle="modal" data-bs-target="#modalConvertirPedido" onclick="prepararModalPedido()">
+                        Guardar y Convertir a Pedido
+                    </button>
+                </div>
 
-                                    alertaBon.classList.remove('d-none');
+                <partial name="~/Pages/Modales/ModalCotizacion.cshtml" />
+            </form>
+        </div>
+    </div>
+</div>
 
-                                    if (recetaActualData.recetaExterna === false) {
-                                        // Es receta local/interna (0) -> Aplica descuento automáticamente
-                                        alertaBon.className = "alert alert-success py-2 mb-4";
-                                        textoBon.innerHTML = `<strong>Examen local detectado:</strong> Se aplicó automáticamente la bonificación de examen por <strong>$${descuentoExamenConfigurado.toFixed(2)}</strong>.`;
-                                        inputBon.value = "true";
-                                    } else {
-                                        // Es receta externa (1) -> No aplica descuento
-                                        alertaBon.className = "alert alert-secondary py-2 mb-4";
-                                        textoBon.innerHTML = `<strong>Receta externa detectada:</strong> Esta receta no incluye bonificación por examen local.`;
-                                        inputBon.value = "false";
-                                    }
+@section Scripts {
+    <script>
+        let productosApartado = [];
+        let recetaActualData = null;
 
-                                    actualizarTablaApartado();
-                                }
-                                validarSeleccionPrevia();
-                            });
+        // Precio del examen y anticipo mínimo, obtenidos de la BD (parámetros del negocio)
+        const precioExamen = @Model.PrecioExamenActual.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        const pctAnticipoMin = @Model.PorcentajeAnticipoMinimo;
 
-                            function actualizarTarjetaMicas(r) {
-                                document.getElementById('lblMicaMinima').innerText = r.minimaNombre;
-                                document.getElementById('precioMinimaText').innerText = `$${r.minimaPrecio.toFixed(2)}`;
+        document.getElementById('formCotizacion').addEventListener('submit', function (e) {
+            // C3: el apartado multi-producto viaja serializado (el servidor
+            // valida cada línea contra la BD y calcula los precios reales).
+            document.getElementById('inpApartadoJson').value = JSON.stringify(productosApartado.map(p => ({ tipo: p.tipo, id: p.refId })));
+            if (typeof Swal === 'undefined') return; // Sin SweetAlert, el envío sigue su curso normal
+            e.preventDefault();
+            const cliente = document.getElementById('clienteSelect').value;
+            const receta = document.getElementById('recetaSelect').value;
 
-                                document.getElementById('lblMicaRecomendada').innerText = r.recomendadaNombre;
-                                document.getElementById('precioRecomendadaText').innerText = `$${r.recomendadaPrecio.toFixed(2)}`;
+            if (!cliente || !receta) {
+                Swal.fire('Atención', 'Debe seleccionar obligatoriamente un cliente y su receta médica.', 'warning');
+                return;
+            }
 
-                                document.getElementById('btnMinima').disabled = false;
-                                document.getElementById('btnRecomendada').disabled = false;
+            if (productosApartado.length === 0) {
+                Swal.fire('Atención', 'Debe agregar al menos una mica o un armazón al apartado antes de guardar.', 'warning');
+                return;
+            }
 
-                                document.getElementById('selectMicaManual').disabled = false;
-                                document.getElementById('btnAgregarMicaManual').disabled = false;
-                            }
+            // Si viene del modal de convertir a pedido, la confirmación ya se hizo ahí
+            if (document.getElementById('inpConvertirPedido').value === 'true') {
+                document.getElementById('formCotizacion').submit();
+                return;
+            }
 
-                            function limpiarTarjetaMicas() {
-                                document.getElementById('lblMicaMinima').innerText = 'Seleccione una receta...';
-                                document.getElementById('precioMinimaText').innerText = '$0.00';
-                                document.getElementById('btnMinima').disabled = true;
+            const total = document.getElementById('lblTotal').innerText;
+            Swal.fire({
+                title: '¿Confirmar cobro y cotización?',
+                text: `El monto total del apartado es de ${total}. ¿Desea registrar esta cotización?`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#0d6efd',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Sí, cobrar y guardar',
+                cancelButtonText: 'Cancelar'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    document.getElementById('formCotizacion').submit();
+                }
+            });
+        });
 
-                                document.getElementById('lblMicaRecomendada').innerText = 'Seleccione una receta...';
-                                document.getElementById('precioRecomendadaText').innerText = '$0.00';
-                                document.getElementById('btnRecomendada').disabled = true;
+        // C1 (original): las recetas se cargan por fetch — se muestran TODAS,
+        // las vencidas con marca [VENCIDA] y deshabilitadas, y se auto-selecciona
+        // la primera vigente.
+        function filtrarRecetasCliente() {
+            const clienteId = document.getElementById('clienteSelect').value;
+            const selRec = document.getElementById('recetaSelect');
+            const alertaReceta = document.getElementById('alertaReceta');
+            if (!clienteId) {
+                selRec.value = '';
+                selRec.disabled = true;
+                alertaReceta.classList.add('d-none');
+                bloquearSeccionProductos();
+                limpiarTarjetaMicas();
+                recalcularCotizacion();
+                return;
+            }
 
-                                document.getElementById('selectMicaManual').value = "";
-                                document.getElementById('selectMicaManual').disabled = true;
-                                document.getElementById('btnAgregarMicaManual').disabled = true;
+            bloquearSeccionProductos();
+            limpiarTarjetaMicas();
+            selRec.innerHTML = '<option value="" selected disabled>Cargando recetas...</option>';
+            selRec.disabled = true;
+            alertaReceta.classList.add('d-none');
 
-                                recetaActualData = null;
-                            }
+            fetch(`?handler=RecetasPorCliente&idCliente=${clienteId}`)
+                .then(response => response.json())
+                .then(data => {
+                    selRec.innerHTML = '<option value="" selected disabled>Seleccione una receta...</option>';
 
-                            function seleccionarMicaSugerida(tipo) {
-                                if (!recetaActualData) return;
-
-                                const nombre = tipo === 'recomendada' ? recetaActualData.recomendadaNombre : recetaActualData.minimaNombre;
-                                const precio = tipo === 'recomendada' ? recetaActualData.recomendadaPrecio : recetaActualData.minimaPrecio;
-
-                                const producto = {
-                                    id: 'mica_' + tipo,
-                                    nombre: `Mica (${tipo.toUpperCase()}) - ${nombre}`,
-                                    precio: precio
-                                };
-
-                                productosApartado = productosApartado.filter(item => !item.id.startsWith('mica_'));
-                                productosApartado.push(producto);
-                                actualizarTablaApartado();
-
-                                Swal.fire({
-                                    toast: true,
-                                    position: 'top-end',
-                                    icon: 'success',
-                                    title: `Mica ${tipo} seleccionada (reemplazó la anterior)`,
-                                    showConfirmButton: false,
-                                    timer: 1500
-                                });
-                            }
-
-                            function agregarMicaManualAlApartado() {
-                                const selectMica = document.getElementById('selectMicaManual');
-                                const selectedOption = selectMica.options[selectMica.selectedIndex];
-
-                                if (!selectMica.value || selectMica.selectedIndex === 0) {
-                                    Swal.fire('Aviso', 'Seleccione una mica válida del catálogo general.', 'warning');
-                                    return;
-                                }
-
-                                const textoCompleto = selectedOption.text;
-                                const partes = textoCompleto.split('($');
-                                const nombreMica = partes[0].trim();
-                                const precioMica = parseFloat(partes[1].replace(')', '').replace(',', '').trim()) || 0;
-
-                                const producto = {
-                                    id: 'mica_manual_' + selectMica.value,
-                                    nombre: `Mica Manual - ${nombreMica}`,
-                                    precio: precioMica
-                                };
-
-                                productosApartado = productosApartado.filter(item => !item.id.startsWith('mica_'));
-                                productosApartado.push(producto);
-                                actualizarTablaApartado();
-
-                                selectMica.value = "";
-
-                                Swal.fire({
-                                    toast: true,
-                                    position: 'top-end',
-                                    icon: 'success',
-                                    title: 'Mica manual seleccionada (reemplazó la anterior)',
-                                    showConfirmButton: false,
-                                    timer: 1500
-                                });
-                            }
-
-                            function enviarAListaEspera(idCliente) {
-                                Swal.fire({
-                                    title: '¿Añadir a la Lista de Espera?',
-                                    text: 'El cliente será registrado en la lista de espera para su examen visual.',
-                                    icon: 'question',
-                                    showCancelButton: true,
-                                    confirmButtonColor: '#0d6efd',
-                                    cancelButtonColor: '#6c757d',
-                                    confirmButtonText: 'Sí, añadir y continuar',
-                                    cancelButtonText: 'Cancelar'
-                                }).then((result) => {
-                                    if (result.isConfirmed) {
-                                        window.location.href = `?handler=AgregarListaEspera&idCliente=${idCliente}`;
-                                    }
-                                });
-                            }
-
-                            function validarSeleccionPrevia() {
-                                const cliente = document.getElementById('clienteSelect').value;
-                                const receta = document.getElementById('recetaSelect').value;
-
-                                if (cliente && receta) {
-                                    document.getElementById('selectCategoria').disabled = false;
-                                    document.getElementById('avisoBloqueo').classList.add('d-none');
-                                } else {
-                                    bloquearSeccionProductos();
-                                }
-                            }
-
-                            function bloquearSeccionProductos() {
-                                const catSelect = document.getElementById('selectCategoria');
-                                const prodSelect = document.getElementById('selectProducto');
-                                const btnAgregar = document.getElementById('btnAgregarApartado');
-
-                                catSelect.disabled = true;
-                                catSelect.value = "";
-
-                                prodSelect.disabled = true;
-                                prodSelect.innerHTML = '<option value="" selected disabled>Primero seleccione una categoría...</option>';
-
-                                btnAgregar.disabled = true;
-                                document.getElementById('avisoBloqueo').classList.remove('d-none');
-                            }
-
-                            function cargarProductosPorCategoria(idCategoria) {
-                                if (!idCategoria) return;
-
-                                fetch(`?handler=ProductosPorCategoria&idCategoria=${idCategoria}`)
-                                    .then(response => response.json())
-                                    .then(data => {
-                                        const select = document.getElementById('selectProducto');
-                                        select.disabled = false;
-                                        select.innerHTML = '<option value="" selected disabled>Seleccione un producto...</option>';
-
-                                        if (data.length === 0) {
-                                            select.innerHTML += '<option value="" disabled>-- No hay productos en esta categoría --</option>';
-                                            document.getElementById('btnAgregarApartado').disabled = true;
-                                            return;
-                                        }
-
-                                        data.forEach(p => {
-                                            const opt = document.createElement('option');
-                                            opt.value = p.idProducto;
-                                            opt.textContent = `${p.nombre} - $${p.precio.toFixed(2)} (Existencia: ${p.existencia})`;
-                                            opt.dataset.nombre = p.nombre;
-                                            opt.dataset.precio = p.precio;
-                                            select.appendChild(opt);
-                                        });
-
-                                        document.getElementById('btnAgregarApartado').disabled = false;
-                                    });
-                            }
-
-                            function agregarAlApartado() {
-                                const selectProd = document.getElementById('selectProducto');
-                                const selectedOption = selectProd.options[selectProd.selectedIndex];
-
-                                if (!selectProd.value || selectProd.selectedIndex === 0) {
-                                    Swal.fire('Aviso', 'Seleccione un producto válido.', 'warning');
-                                    return;
-                                }
-
-                                const producto = {
-                                    id: selectProd.value,
-                                    nombre: selectedOption.dataset.nombre,
-                                    precio: parseFloat(selectedOption.dataset.precio)
-                                };
-
-                                productosApartado.push(producto);
-                                actualizarTablaApartado();
-
-                                document.getElementById('selectCategoria').value = "";
-                                const prodSelect = document.getElementById('selectProducto');
-                                prodSelect.innerHTML = '<option value="" selected disabled>Primero seleccione una categoría...</option>';
-                                prodSelect.disabled = true;
-                                document.getElementById('btnAgregarApartado').disabled = true;
-                            }
-
-                            function eliminarDelApartado(index) {
-                                productosApartado.splice(index, 1);
-                                actualizarTablaApartado();
-                            }
-
-                            function actualizarTablaApartado() {
-                                const tbody = document.querySelector('#tablaApartado tbody');
-                                tbody.innerHTML = '';
-
-                                if (productosApartado.length === 0) {
-                                    tbody.innerHTML = `<tr id="filaVacia"><td colspan="3" class="text-center text-muted">No hay productos agregados en el apartado.</td></tr>`;
-                                    document.getElementById('lblTotal').innerText = '$0.00';
-                                    document.getElementById('totalCalculadoInput').value = 0;
-                                    return;
-                                }
-
-                                let subtotal = 0;
-
-                                productosApartado.forEach((item, index) => {
-                                    subtotal += item.precio;
-                                    const tr = document.createElement('tr');
-                                    tr.innerHTML = `
-                                                                                        <td>${item.nombre}</td>
-                                                                                        <td>$${item.precio.toFixed(2)}</td>
-                                                                                        <td class="text-center">
-                                                                                            <button type="button" class="btn btn-danger btn-sm" onclick="eliminarDelApartado(${index})">
-                                                                                                <i class="bi bi-trash"></i> Quitar
-                                                                                            </button>
-                                                                                        </td>
-                                                                                    `;
-                                    tbody.appendChild(tr);
-                                });
-
-                                // Aplicar descuento usando el input oculto de bonificación automática
-                                let totalGeneral = subtotal;
-                                const inputBon = document.getElementById('inputBonificacionExamen');
-
-                                if (inputBon && inputBon.value === "true") {
-                                    totalGeneral -= descuentoExamenConfigurado;
-                                    if (totalGeneral < 0) totalGeneral = 0; // Evitar totales negativos
-                                }
-
-                                document.getElementById('lblTotal').innerText = `$${totalGeneral.toFixed(2)} MXN`;
-                                document.getElementById('totalCalculadoInput').value = totalGeneral;
-                            }
-                        </script>
+                    if (data.length === 0) {
+                        alertaReceta.classList.remove('d-none');
+                        // C4: el botón registra al cliente en la lista de espera
+                        // (antes era un enlace que navegaba sin registrarlo).
+                        document.getElementById('mensajeReceta').innerHTML = '<strong>El cliente no cuenta con recetas registradas.</strong> <div class="mt-2"><a href="/Examen?idCliente=' + clienteId + '" class="btn btn-sm btn-dark me-2"><i class="bi bi-plus-circle"></i> Registrar Receta Externa</a> <button type="button" class="btn btn-sm btn-outline-dark" onclick="enviarAListaEspera(' + clienteId + ')"><i class="bi bi-clock-history"></i> Añadir a Lista de Espera (Examen)</button></div>';
+                        selRec.disabled = true;
+                        return;
                     }
+
+                    alertaReceta.classList.add('d-none');
+                    selRec.disabled = false;
+
+                    let autoSeleccionada = false;
+                    data.forEach((r) => {
+                        let texto = `Receta #${r.idReceta} (${r.fechaStr}) - Vigencia: ${r.vigenciaStr}`;
+                        if (r.esVencida) texto += " - [VENCIDA]";
+
+                        const opt = document.createElement('option');
+                        opt.value = r.idReceta;
+                        opt.textContent = texto;
+                        opt.disabled = !!r.esVencida;
+
+                        opt.dataset.minimaId = r.minimaId;
+                        opt.dataset.minimaNombre = r.minimaNombre;
+                        opt.dataset.minimaPrecio = r.minimaPrecio;
+                        opt.dataset.recomendadaId = r.recomendadaId;
+                        opt.dataset.recomendadaNombre = r.recomendadaNombre;
+                        opt.dataset.recomendadaPrecio = r.recomendadaPrecio;
+                        opt.dataset.recetaExterna = (r.recetaExterna === true || r.recetaExterna === 1 || r.recetaExterna === "1" || r.recetaExterna === "True");
+                        opt.dataset.cliente = clienteId;
+
+                        selRec.appendChild(opt);
+
+                        if (!autoSeleccionada && !r.esVencida) {
+                            selRec.value = r.idReceta;
+                            autoSeleccionada = true;
+                        }
+                    });
+
+                    if (autoSeleccionada) {
+                        // El change dispara onRecetaChange (tarjeta de micas,
+                        // bonificación y desbloqueo de productos).
+                        selRec.dispatchEvent(new Event('change'));
+                    } else {
+                        bloquearSeccionProductos();
+                        recalcularCotizacion();
+                    }
+                })
+                .catch(() => {
+                    selRec.innerHTML = '<option value="" selected disabled>No se pudieron cargar las recetas.</option>';
+                    selRec.disabled = true;
+                });
+        }
+
+        // C4 (original): confirmación SweetAlert y registro en lista de espera.
+        function enviarAListaEspera(idCliente) {
+            if (typeof Swal === 'undefined') {
+                window.location.href = `?handler=AgregarListaEspera&idCliente=${idCliente}`;
+                return;
+            }
+            Swal.fire({
+                title: '¿Añadir a la Lista de Espera?',
+                text: 'El cliente será registrado en la lista de espera para su examen visual.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#0d6efd',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Sí, añadir y continuar',
+                cancelButtonText: 'Cancelar'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    window.location.href = `?handler=AgregarListaEspera&idCliente=${idCliente}`;
+                }
+            });
+        }
+
+        function onRecetaChange() {
+            const selRec = document.getElementById('recetaSelect');
+            const opt = selRec.options[selRec.selectedIndex];
+            if (opt && opt.value && opt.dataset.minimaNombre) {
+                recetaActualData = {
+                    minimaId: parseInt(opt.dataset.minimaId) || 0,
+                    minimaNombre: opt.dataset.minimaNombre,
+                    minimaPrecio: parseFloat(opt.dataset.minimaPrecio) || 0,
+                    recomendadaId: parseInt(opt.dataset.recomendadaId) || 0,
+                    recomendadaNombre: opt.dataset.recomendadaNombre,
+                    recomendadaPrecio: parseFloat(opt.dataset.recomendadaPrecio) || 0
+                };
+                actualizarTarjetaMicas(recetaActualData);
+            } else {
+                limpiarTarjetaMicas();
+            }
+            verificarBonificacionCotizacion();
+            validarSeleccionPrevia();
+        }
+
+        // C2 (decisión 1c): bonificación automática — receta interna vigente
+        // primero; si no hay, crédito de examen pagado (HU-09.3).
+        let textoBonificacionActual = '';
+        function verificarBonificacionCotizacion() {
+            const cliente = document.getElementById('clienteSelect').value;
+            const receta = document.getElementById('recetaSelect').value;
+            const chk = document.getElementById('chkBonifCot');
+            const alertaBon = document.getElementById('alertaBonificacion');
+            const textoBon = document.getElementById('textoBonificacion');
+            if (!cliente || !receta) {
+                chk.checked = false;
+                textoBonificacionActual = '';
+                alertaBon.classList.add('d-none');
+                recalcularCotizacion();
+                return;
+            }
+            fetch(`?handler=BonificacionExamen&idCliente=${cliente}&idReceta=${receta}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.aplicaReceta) {
+                        chk.checked = true;
+                        textoBonificacionActual = '<strong>Bonificación automática por receta interna:</strong> Se descontarán <strong>$' + precioExamen.toFixed(2) + '</strong> del total.';
+                        alertaBon.className = 'alert alert-success py-2 mb-4';
+                        textoBon.innerHTML = textoBonificacionActual;
+                        alertaBon.classList.remove('d-none');
+                    } else if (data.tieneCredito) {
+                        chk.checked = true;
+                        textoBonificacionActual = '<strong>Bonificación por crédito de examen pagado (venta #' + data.folioCredito + '):</strong> Se descontarán <strong>$' + precioExamen.toFixed(2) + '</strong> del total.';
+                        alertaBon.className = 'alert alert-success py-2 mb-4';
+                        textoBon.innerHTML = textoBonificacionActual;
+                        alertaBon.classList.remove('d-none');
+                    } else {
+                        chk.checked = false;
+                        textoBonificacionActual = '';
+                        alertaBon.classList.add('d-none');
+                    }
+                    recalcularCotizacion();
+                })
+                .catch(() => { chk.checked = false; textoBonificacionActual = ''; recalcularCotizacion(); });
+        }
+
+        function actualizarTarjetaMicas(r) {
+            document.getElementById('lblMicaMinima').innerText = r.minimaNombre;
+            document.getElementById('precioMinimaText').innerText = '$' + r.minimaPrecio.toFixed(2);
+            document.getElementById('lblMicaRecomendada').innerText = r.recomendadaNombre;
+            document.getElementById('precioRecomendadaText').innerText = '$' + r.recomendadaPrecio.toFixed(2);
+            document.getElementById('btnMinima').disabled = r.minimaId <= 0;
+            document.getElementById('btnRecomendada').disabled = r.recomendadaId <= 0;
+            document.getElementById('selectMicaManual').disabled = false;
+            document.getElementById('btnAgregarMicaManual').disabled = false;
+        }
+
+        function limpiarTarjetaMicas() {
+            document.getElementById('lblMicaMinima').innerText = 'Seleccione una receta...';
+            document.getElementById('precioMinimaText').innerText = '$0.00';
+            document.getElementById('btnMinima').disabled = true;
+            document.getElementById('lblMicaRecomendada').innerText = 'Seleccione una receta...';
+            document.getElementById('precioRecomendadaText').innerText = '$0.00';
+            document.getElementById('btnRecomendada').disabled = true;
+            const selMica = document.getElementById('selectMicaManual');
+            selMica.value = '';
+            selMica.disabled = true;
+            document.getElementById('btnAgregarMicaManual').disabled = true;
+            recetaActualData = null;
+        }
+
+        function seleccionarMicaSugerida(tipo) {
+            if (!recetaActualData) return;
+            const id = tipo === 'recomendada' ? recetaActualData.recomendadaId : recetaActualData.minimaId;
+            if (!id || id <= 0) {
+                if (typeof Swal !== 'undefined') Swal.fire('Aviso', 'La receta no tiene una mica ' + tipo + ' sugerida.', 'warning');
+                return;
+            }
+            // C3: la mica sugerida se AÑADE al apartado (multi-producto).
+            const nombre = tipo === 'recomendada' ? recetaActualData.recomendadaNombre : recetaActualData.minimaNombre;
+            const precio = tipo === 'recomendada' ? recetaActualData.recomendadaPrecio : recetaActualData.minimaPrecio;
+            productosApartado.push({ id: 'mica-' + id, tipo: 'mica', refId: id, nombre: 'Mica - ' + nombre, precio: precio });
+            recalcularCotizacion();
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Mica ' + tipo + ' añadida al apartado', showConfirmButton: false, timer: 1500 });
+            }
+        }
+
+        function agregarMicaManualAlApartado() {
+            const selectMica = document.getElementById('selectMicaManual');
+            if (!selectMica.value) {
+                if (typeof Swal !== 'undefined') Swal.fire('Aviso', 'Seleccione una mica válida del catálogo general.', 'warning');
+                return;
+            }
+            // C3: la mica manual se AÑADE al apartado (multi-producto).
+            const opt = selectMica.options[selectMica.selectedIndex];
+            productosApartado.push({ id: 'mica-' + selectMica.value, tipo: 'mica', refId: parseInt(selectMica.value), nombre: 'Mica - ' + opt.getAttribute('data-nombre'), precio: parseFloat(opt.getAttribute('data-precio')) || 0 });
+            recalcularCotizacion();
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Mica manual añadida al apartado', showConfirmButton: false, timer: 1500 });
+            }
+        }
+
+        function validarSeleccionPrevia() {
+            const cliente = document.getElementById('clienteSelect').value;
+            const receta = document.getElementById('recetaSelect').value;
+            if (cliente && receta) {
+                document.getElementById('selectCategoria').disabled = false;
+                document.getElementById('avisoBloqueo').classList.add('d-none');
+            } else {
+                bloquearSeccionProductos();
+            }
+        }
+
+        function bloquearSeccionProductos() {
+            const catSelect = document.getElementById('selectCategoria');
+            catSelect.disabled = true;
+            catSelect.value = '';
+            const prodSelect = document.getElementById('selectProducto');
+            prodSelect.disabled = true;
+            prodSelect.innerHTML = '<option value="" selected disabled>Primero seleccione una categoría...</option>';
+            document.getElementById('btnAgregarApartado').disabled = true;
+            document.getElementById('avisoBloqueo').classList.remove('d-none');
+        }
+
+        // C3: cascada categoría → producto (original).
+        function cargarProductosPorCategoria(idCategoria) {
+            const select = document.getElementById('selectProducto');
+            if (!idCategoria) {
+                select.disabled = true;
+                select.innerHTML = '<option value="" selected disabled>Primero seleccione una categoría...</option>';
+                document.getElementById('btnAgregarApartado').disabled = true;
+                return;
+            }
+
+            fetch(`?handler=ProductosPorCategoria&idCategoria=${idCategoria}`)
+                .then(response => response.json())
+                .then(data => {
+                    select.disabled = false;
+                    select.innerHTML = '<option value="" selected disabled>Seleccione un producto...</option>';
+
+                    if (data.length === 0) {
+                        select.innerHTML += '<option value="" disabled>-- No hay productos en esta categoría --</option>';
+                        document.getElementById('btnAgregarApartado').disabled = true;
+                        return;
+                    }
+
+                    data.forEach(p => {
+                        const opt = document.createElement('option');
+                        opt.value = p.idProducto;
+                        opt.textContent = `${p.nombre} - $${p.precio.toFixed(2)} (Existencia: ${p.existencia})`;
+                        opt.dataset.nombre = p.nombre;
+                        opt.dataset.precio = p.precio;
+                        select.appendChild(opt);
+                    });
+
+                    document.getElementById('btnAgregarApartado').disabled = false;
+                });
+        }
+
+        function agregarAlApartado() {
+            const selectProd = document.getElementById('selectProducto');
+            if (!selectProd.value) {
+                if (typeof Swal !== 'undefined') Swal.fire('Aviso', 'Seleccione un producto válido.', 'warning');
+                return;
+            }
+            // C3: el producto se AÑADE al apartado (multi-producto, original).
+            const opt = selectProd.options[selectProd.selectedIndex];
+            productosApartado.push({ id: 'prod-' + selectProd.value, tipo: 'producto', refId: parseInt(selectProd.value), nombre: opt.getAttribute('data-nombre') || opt.textContent, precio: parseFloat(opt.getAttribute('data-precio')) || 0 });
+            recalcularCotizacion();
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Producto añadido al apartado', showConfirmButton: false, timer: 1500 });
+            }
+
+            // Tras añadir, se vuelve a pedir la categoría (original).
+            document.getElementById('selectCategoria').value = '';
+            const prodSelect = document.getElementById('selectProducto');
+            prodSelect.innerHTML = '<option value="" selected disabled>Primero seleccione una categoría...</option>';
+            prodSelect.disabled = true;
+            document.getElementById('btnAgregarApartado').disabled = true;
+        }
+
+        function eliminarDelApartado(index) {
+            productosApartado.splice(index, 1);
+            recalcularCotizacion();
+        }
+
+        function actualizarTablaApartado() {
+            const tbody = document.querySelector('#tablaApartado tbody');
+            tbody.innerHTML = '';
+            if (productosApartado.length === 0) {
+                tbody.innerHTML = '<tr id="filaVacia"><td colspan="3" class="text-center text-muted">No hay productos agregados en el apartado.</td></tr>';
+                return;
+            }
+            productosApartado.forEach((item, index) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = '<td>' + item.nombre + '</td><td>$' + item.precio.toFixed(2) + '</td><td class="text-center"><button type="button" class="btn btn-danger btn-sm" onclick="eliminarDelApartado(' + index + ')"><i class="bi bi-trash"></i> Quitar</button></td>';
+                tbody.appendChild(tr);
+            });
+        }
+
+        function toggleAuthCot() {
+            const d = parseFloat(document.getElementById('inpDescCot').value) || 0;
+            document.getElementById('bloqueAuthCot').classList.toggle('d-none', d <= 0);
+        }
+
+        // C3: el total se calcula desde el apartado multi-producto (ya no
+        // desde los dos selects, que antes limitaban a 1 mica + 1 armazón).
+        function calcularTotalNumerico() {
+            const pMica = productosApartado.filter(i => i.tipo === 'mica').reduce((acc, i) => acc + (i.precio || 0), 0);
+            const pArm = productosApartado.filter(i => i.tipo === 'producto').reduce((acc, i) => acc + (i.precio || 0), 0);
+            const bonif = document.getElementById('chkBonifCot').checked ? precioExamen : 0;
+            const desc = parseFloat(document.getElementById('inpDescCot').value) || 0;
+            return { pMica, pArm, total: Math.max(0, (pMica + pArm) - bonif - desc) };
+        }
+
+        function recalcularCotizacion() {
+            const calc = calcularTotalNumerico();
+            document.getElementById('lblPrecioMica').textContent = '$' + calc.pMica.toFixed(2);
+            document.getElementById('lblPrecioArmazon').textContent = '$' + calc.pArm.toFixed(2);
+            document.getElementById('lblTotal').textContent = '$' + calc.total.toFixed(2) + ' MXN';
+            const alertaBon = document.getElementById('alertaBonificacion');
+            const textoBon = document.getElementById('textoBonificacion');
+            if (document.getElementById('chkBonifCot').checked) {
+                alertaBon.classList.remove('d-none');
+                alertaBon.className = 'alert alert-success py-2 mb-4';
+                textoBon.innerHTML = textoBonificacionActual || ('<strong>Bonificación de examen aplicada:</strong> Se descontarán <strong>$' + precioExamen.toFixed(2) + '</strong> del total.');
+            } else {
+                alertaBon.classList.add('d-none');
+            }
+            actualizarTablaApartado();
+        }
+
+        function actualizarNotaVigencia() {
+            const dias = document.getElementById('inpDiasValidez').value || 15;
+            document.getElementById('lblDiasVigencia').textContent = dias;
+        }
+
+        function prepararModalPedido() {
+            const calc = calcularTotalNumerico();
+            const minAnticipo = Math.round((calc.total * (pctAnticipoMin / 100)) * 100) / 100;
+            document.getElementById('lblAnticipoMinimoModal').textContent = '$' + minAnticipo.toFixed(2);
+            document.getElementById('inpAnticipoModal').value = minAnticipo.toFixed(2);
+            const selCli = document.getElementById('clienteSelect');
+            const tel = selCli.options[selCli.selectedIndex]?.getAttribute('data-tel') || '';
+            document.getElementById('inpTelPedidoModal').value = tel;
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            filtrarRecetasCliente();
+            toggleAuthCot();
+            actualizarNotaVigencia();
+        });
+    </script>
+}

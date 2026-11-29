@@ -104,7 +104,7 @@ public class PromocionService
             ganadoras.Add(noAcumulables.OrderByDescending(c => c.Descuento).First());
 
         foreach (var (promo, descuento) in ganadoras)
-            detalle.Add(new LineaPromocion(promo.NombrePromocion, promo.TipoPromocion ?? string.Empty, descuento));
+            detalle.Add(new LineaPromocion(promo.NombrePromocion ?? string.Empty, promo.TipoPromocion ?? string.Empty, descuento));
 
         return new ResultadoPromocion(detalle.Sum(d => d.Descuento), detalle);
     }

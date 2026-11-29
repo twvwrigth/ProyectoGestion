@@ -13,18 +13,18 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">Nombre Completo</label>
-                        <input type="text" asp-for="Nombre" pattern="[A-Za-zÁÉÍÓÚáéíóúñÑ ]+" title="Solo se permiten letras" class="form-control" placeholder="Ej. Juan Pérez" />
+                        <input type="text" asp-for="Nombre" class="form-control" placeholder="Ej. Juan Pérez" pattern="[A-Za-zÁÉÍÓÚáéíóúñÑ ]+" title="Solo se permiten letras." />
                         <span asp-validation-for="Nombre" class="text-danger small mt-1 d-block"></span>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Correo Electrónico</label>
-                        <input type="email" id="usuarioEmpleado" asp-for="Usuario" class="form-control" placeholder="ejemplo@correo.com" />
+                        <label class="form-label">Usuario de Acceso</label>
+                        <input type="text" id="usuarioEmpleado" asp-for="Usuario" class="form-control" placeholder="Ej. sosa" />
                         <span asp-validation-for="Usuario" class="text-danger small mt-1 d-block"></span>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Contraseña Temporal</label>
-                        <input type="text" id="contrasenaTemporal" asp-for="ContrasenaTemporal" class="form-control" />
-                        <div class="form-text">Se genera automáticamente según el correo.</div>
+                        <input type="password" id="contrasenaTemporal" asp-for="ContrasenaTemporal" class="form-control" />
+                        <div class="form-text">Se genera automáticamente según el usuario.</div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Asignar Rol</label>
@@ -38,6 +38,7 @@
                                 }
                             }
                         </select>
+                        <span asp-validation-for="Rol" class="text-danger small mt-1 d-block"></span>
                     </div>
                     <!-- CONTENEDOR OCULTO POR DEFECTO -->
                     <div class="mb-3" id="divLaboratorio" style="display: none;">
@@ -76,12 +77,12 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">Nombre Completo</label>
-                        <input type="text" id="editNombre" asp-for="EditNombre" class="form-control" />
+                        <input type="text" id="editNombre" asp-for="EditNombre" class="form-control" pattern="[A-Za-zÁÉÍÓÚáéíóúñÑ ]+" title="Solo se permiten letras." />
                         <span asp-validation-for="EditNombre" class="text-danger small mt-1 d-block"></span>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Correo Electrónico</label>
-                        <input type="email" id="editUsuario" asp-for="EditUsuario" class="form-control" />
+                        <label class="form-label">Usuario de Acceso</label>
+                        <input type="text" id="editUsuario" asp-for="EditUsuario" class="form-control" />
                         <span asp-validation-for="EditUsuario" class="text-danger small mt-1 d-block"></span>
                     </div>
                     <div class="mb-3">
@@ -95,6 +96,7 @@
                                 }
                             }
                         </select>
+                        <span asp-validation-for="EditRol" class="text-danger small mt-1 d-block"></span>
                     </div>
                     <!-- CONTENEDOR OCULTO POR DEFECTO -->
                     <div class="mb-3" id="divEditLaboratorio" style="display: none;">
@@ -109,6 +111,10 @@
                                 }
                             }
                         </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Restablecer Contraseña (opcional)</label>
+                        <input asp-for="EditNuevaContrasena" type="password" class="form-control" placeholder="Dejar vacío para conservar" />
                     </div>
                 </div>
                 <div class="modal-footer">

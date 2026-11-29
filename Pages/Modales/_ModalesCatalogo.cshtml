@@ -1,47 +1,53 @@
-<!-- MODAL: Editar Producto -->
-<div class="modal fade" id="modalEditar" tabindex="-1" aria-labelledby="modalEditarLabel" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form method="post" asp-page-handler="Editar">
-                <div class="modal-header bg-warning">
-                    <h5 class="modal-title" id="modalEditarLabel">Editar Producto</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+@model Proyecto.Pages.catalogoModel
+
+<!-- Modal Editar Producto -->
+<div class="modal fade" id="modalEditarProducto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" asp-page-handler="EditarProducto">
+                <input type="hidden" asp-for="EditId" id="editProdId" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Editar Producto</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-body">
-                    <input type="hidden" id="editId" name="IdProductoEdit" />
-                    
+                <div class="modal-body small">
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Nombre / Modelo</label>
-                        <input type="text" class="form-control" id="editNombre" name="NombreEdit" maxlength="50" required>
+                        <label asp-for="EditNombre" class="form-label fw-semibold">Nombre / Modelo *</label>
+                        <input asp-for="EditNombre" id="editProdNombre" maxlength="100" class="form-control form-control-sm" required />
                     </div>
-
-                    <div class="row">
-                        <div class="col-6 mb-3">
-                            <label class="form-label fw-bold">Precio</label>
-                            <div class="input-group">
-                                <span class="input-group-text">$</span>
-                                <input type="number" class="form-control" id="editPrecio" name="PrecioEdit" step="0.01" min="0.01" required>
-                            </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label asp-for="EditIdCategoria" class="form-label fw-semibold">Categoría *</label>
+                            <select asp-for="EditIdCategoria" id="editProdCat" class="form-select form-select-sm" required>
+                                @foreach (var c in Model.CategoriasList)
+                                {
+                                    <option value="@c.IdCategoria">@c.NombreCategoria</option>
+                                }
+                            </select>
                         </div>
-                        <div class="col-6 mb-3">
-                            <label class="form-label fw-bold">Existencia</label>
-                            <!-- HU-03: la existencia ya no se edita aquí (solo lectura).
-                                 Para cambiar el stock usa «Ajustar inventario», con motivo y autorización. -->
-                            <input type="number" class="form-control" id="editExistencia" name="ExistenciaEdit" min="0" required readonly>
-                            <small class="text-muted">Solo lectura. El stock se ajusta con motivo en «Ajustar inventario».</small>
+                        <div class="col-6">
+                            <label asp-for="EditIdClasePrecio" class="form-label fw-semibold">Clase Precio</label>
+                            <select asp-for="EditIdClasePrecio" id="editProdClase" class="form-select form-select-sm">
+                                <option value="">-- Sin asignar --</option>
+                                @foreach (var cp in Model.ClasesPrecioList)
+                                {
+                                    <option value="@cp.IdClasePrecio">@cp.Nombre</option>
+                                }
+                            </select>
                         </div>
                     </div>
-
-                    <!-- NUEVO: Contenedor para editar los detalles técnicos dinámicos -->
-                    <div id="editCamposDinamicosContenedor" class="p-3 mb-3 bg-light border rounded" style="display: none;">
+                    <div class="mb-3">
+                        <label asp-for="EditPrecio" class="form-label fw-semibold">Precio Venta ($) *</label>
+                        <input asp-for="EditPrecio" id="editProdPrecio" type="number" step="0.01" min="0.01" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="mb-2" id="editCamposDinamicosContenedor" style="display: none;">
                         <h6 class="text-primary border-bottom pb-1">Detalles Técnicos</h6>
                         <div id="editInputsDinamicos"></div>
-                        <input type="hidden" id="editDetallesTecnicosJson" name="DetallesTecnicosEdit" />
+                        <input type="hidden" asp-for="EditDetallesTecnicos" id="editProdDetalles" />
                     </div>
-
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-primary">Guardar Cambios</button>
                 </div>
             </form>
@@ -49,8 +55,7 @@
     </div>
 </div>
 
-<!-- MODAL: Dar de Baja Producto (HU-03: antes "Eliminar Producto", borrado físico.
-     Ahora es baja lógica con motivo y autorización del Encargado; queda en Bitacora.) -->
+<!-- Modal Dar de Baja Producto (HU-03: baja lógica con motivo y autorización del Encargado; queda en Bitacora) -->
 <div class="modal fade" id="modalDarDeBaja" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-sm">
         <div class="modal-content">
@@ -61,25 +66,20 @@
                 </div>
                 <div class="modal-body text-center">
                     <input type="hidden" id="bajaId" name="IdProductoBaja" />
-
                     <p class="mb-2">¿Dar de baja este producto?</p>
                     <h6 id="nombreProductoBaja" class="fw-bold text-danger mb-3"></h6>
-
                     <div class="mb-3 text-start">
                         <label class="form-label fw-bold">Motivo de la baja</label>
                         <input type="text" class="form-control" name="MotivoBaja" placeholder="Ej. Roto, defectuoso, robado" maxlength="255" required />
                     </div>
-
-                    <!-- Autorización del encargado (HU-03). Si quien da de baja ya es Encargado, se deja vacío.
-                         Si trae un folio de autorización aprobada, se pone ahí y no hace falta usuario/clave. -->
                     @if (!User.IsInRole("Encargado") && !User.IsInRole("Admin"))
                     {
-                    <div class="text-start p-2 bg-light border rounded">
-                        <small class="fw-bold d-block mb-2">Autorización del encargado</small>
-                        <input type="text" class="form-control form-control-sm mb-1" name="UsuarioEncargado" placeholder="Usuario del encargado" />
-                        <input type="password" class="form-control form-control-sm mb-1" name="ClaveEncargado" placeholder="Clave del encargado" />
-                        <input type="number" class="form-control form-control-sm" name="IdAutorizacion" placeholder="O folio de autorización aprobada" />
-                    </div>
+                        <div class="text-start p-2 bg-light border rounded">
+                            <small class="fw-bold d-block mb-2">Autorización del encargado</small>
+                            <input type="text" class="form-control form-control-sm mb-1" name="UsuarioEncargado" placeholder="Usuario del encargado" />
+                            <input type="password" class="form-control form-control-sm mb-1" name="ClaveEncargado" placeholder="Clave del encargado" />
+                            <input type="number" class="form-control form-control-sm" name="IdAutorizacion" placeholder="O folio de autorización aprobada" />
+                        </div>
                     }
                 </div>
                 <div class="modal-footer justify-content-center">
@@ -91,7 +91,7 @@
     </div>
 </div>
 
-<!-- MODAL: Ajuste Formal de Inventario (HU-03) -->
+<!-- Modal Ajuste Formal de Inventario (HU-03) -->
 <div class="modal fade" id="modalAjusteInventario" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -102,14 +102,11 @@
                 </div>
                 <div class="modal-body">
                     <input type="hidden" id="ajusteId" name="IdProductoAjuste" />
-
                     <p class="mb-3">Producto: <strong id="nombreProductoAjuste"></strong> — Existencia actual: <strong id="existenciaActualAjuste"></strong></p>
-
                     <div class="mb-3">
                         <label class="form-label fw-bold">Nueva cantidad</label>
                         <input type="number" class="form-control" name="CantidadDespues" min="0" required />
                     </div>
-
                     <div class="mb-3">
                         <label class="form-label fw-bold">Tipo de ajuste</label>
                         <select class="form-select" name="TipoAjuste" required>
@@ -121,21 +118,18 @@
                             <option value="Otro">Otro</option>
                         </select>
                     </div>
-
                     <div class="mb-3">
                         <label class="form-label fw-bold">Motivo</label>
                         <input type="text" class="form-control" name="MotivoAjuste" placeholder="Ej. 2 armazones rotos en bodega" maxlength="255" required />
                     </div>
-
-                    <!-- Autorización del encargado (HU-03). Si quien ajusta ya es Encargado, se deja vacío. -->
                     @if (!User.IsInRole("Encargado") && !User.IsInRole("Admin"))
                     {
-                    <div class="p-2 bg-light border rounded">
-                        <small class="fw-bold d-block mb-2">Autorización del encargado</small>
-                        <input type="text" class="form-control form-control-sm mb-1" name="UsuarioEncargado" placeholder="Usuario del encargado" />
-                        <input type="password" class="form-control form-control-sm mb-1" name="ClaveEncargado" placeholder="Clave del encargado" />
-                        <input type="number" class="form-control form-control-sm" name="IdAutorizacion" placeholder="O folio de autorización aprobada" />
-                    </div>
+                        <div class="p-2 bg-light border rounded">
+                            <small class="fw-bold d-block mb-2">Autorización del encargado</small>
+                            <input type="text" class="form-control form-control-sm mb-1" name="UsuarioEncargado" placeholder="Usuario del encargado" />
+                            <input type="password" class="form-control form-control-sm mb-1" name="ClaveEncargado" placeholder="Clave del encargado" />
+                            <input type="number" class="form-control form-control-sm" name="IdAutorizacion" placeholder="O folio de autorización aprobada" />
+                        </div>
                     }
                 </div>
                 <div class="modal-footer">
@@ -147,7 +141,7 @@
     </div>
 </div>
 
-<!-- MODAL: Creador de Categorías (Camino 1 - Mejorado con Tipos de Datos) -->
+<!-- Modal Crear Nueva Categoría -->
 <div class="modal fade" id="modalNuevaCategoria" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -161,10 +155,8 @@
                         <label class="form-label fw-bold">Nombre de la Categoría</label>
                         <input type="text" class="form-control" name="NuevaCategoriaNombre" placeholder="Ej. Lentes de Contacto" required>
                     </div>
-                    
                     <label class="form-label fw-bold">Atributos solicitados</label>
                     <p class="small text-muted mb-2">Define el nombre del campo y su tipo de validación.</p>
-                    
                     <div class="input-group mb-2">
                         <input type="text" id="inputAtributoNombre" class="form-control" placeholder="Nombre (Ej. Curva Base)">
                         <select id="selectAtributoTipo" class="form-select" style="max-width: 130px;">
@@ -173,11 +165,7 @@
                         </select>
                         <button class="btn btn-outline-success" type="button" id="btnAgregarAtributo">Añadir</button>
                     </div>
-
-                    <!-- Contenedor visual de etiquetas -->
                     <div id="contenedorAtributos" class="d-flex flex-wrap gap-2 mb-2 mt-3"></div>
-                    
-                    <!-- Input oculto que guardará el JSON estructurado -->
                     <input type="hidden" name="AtributosJson" id="hiddenAtributosJson" value="[]">
                 </div>
                 <div class="modal-footer">

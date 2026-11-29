@@ -1,8 +1,8 @@
 @page
 @model Proyecto.Pages.TicketModel
 @{
-    ViewData["Title"] = $"Ticket #{Model.Venta?.FolioVenta}";
-    var v = Model.Venta!;
+    ViewData["Title"] = $"Ticket #{Model.VentaActual?.FolioVenta}";
+    var v = Model.VentaActual!;
     var subtotalLineas = v.DetallesVenta.Sum(d => d.Subtotal);
     var descuentoLineas = v.DetallesVenta.Sum(d => d.Descuento);
 }
@@ -13,6 +13,10 @@
             <div class="text-center mb-3">
                 <h4 class="fw-bold mb-0">Óptica</h4>
                 <div class="text-muted small">Ticket de venta</div>
+                @if (Model.TicketInfo != null)
+                {
+                    <div class="text-muted small">Ticket: <strong>#@Model.TicketInfo.IdTicket</strong></div>
+                }
             </div>
 
             <div class="d-flex justify-content-between small mb-1">
@@ -30,6 +34,10 @@
             <div class="d-flex justify-content-between small mb-1">
                 <span class="text-muted">Atendió:</span>
                 <strong>@v.IdEmpleadoNavigation?.Nombre</strong>
+            </div>
+            <div class="d-flex justify-content-between small mb-1">
+                <span class="text-muted">Estado:</span>
+                <strong>@v.Estado</strong>
             </div>
             @if (v.IdPedido != null)
             {
@@ -75,6 +83,13 @@
                             <td class="text-end" colspan="2">incluido en el total</td>
                         </tr>
                     }
+                    @if (!v.DetallesVenta.Any() && v.ExamenComprado != true)
+                    {
+                        <tr>
+                            <td colspan="3">Cobro de Servicio / Abono</td>
+                            <td class="text-end">$@v.Total.ToString("0.00")</td>
+                        </tr>
+                    }
                 </tbody>
             </table>
 
@@ -94,7 +109,7 @@
             @if (v.Descuento > descuentoLineas)
             {
                 <div class="d-flex justify-content-between small mb-1 text-success">
-                    <span>Crédito de examen pagado:</span>
+                    <span>Bonificación de examen y descuento manual:</span>
                     <span>-$@((v.Descuento - descuentoLineas).ToString("0.00"))</span>
                 </div>
             }
@@ -104,16 +119,25 @@
             </div>
 
             <div class="small mb-1">
-                <span class="text-muted">Pagos:</span>
-                @if (v.Pagos != null && v.Pagos.Any())
-                {
-                    @string.Join(" + ", v.Pagos.Select(p => $"{p.FormaPago} ${p.Monto:0.00}" + (string.IsNullOrWhiteSpace(p.Referencia) ? "" : $" (ref. {p.Referencia})")))
-                }
-                else
-                {
-                    @v.FormaPago
-                }
+                <span class="text-muted">Desglose de Pago:</span>
             </div>
+            @if (v.Pagos != null && v.Pagos.Any())
+            {
+                @foreach (var p in v.Pagos)
+                {
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="text-muted">@p.FormaPago @(string.IsNullOrWhiteSpace(p.Referencia) ? "" : $"({p.Referencia})")</span>
+                        <span>$@p.Monto.ToString("0.00")</span>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Pagos:</span>
+                    <span>@v.FormaPago</span>
+                </div>
+            }
             @if (v.EfectivoRecibido != null)
             {
                 <div class="d-flex justify-content-between small mb-1">

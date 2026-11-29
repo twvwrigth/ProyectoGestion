@@ -1,212 +1,309 @@
 using Microsoft.AspNetCore.Authorization;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Claims;
+using System.Text.Json;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+[Authorize(Roles = "Encargado,Vendedor")]
+public class ListaCotizacionesModel : PageModel
 {
-    [Authorize(Roles = "Encargado,Vendedor")]
-    public class ListaCotizacionesModel : PageModel
+    private readonly MiApplicationDbContext _context;
+
+    public ListaCotizacionesModel(MiApplicationDbContext context)
     {
-        private readonly MiApplicationDbContext _context;
+        _context = context;
+    }
 
-        public ListaCotizacionesModel(MiApplicationDbContext context)
+    public List<Cotizacion> CotizacionesList { get; set; } = new();
+    public List<Laboratorio> LaboratoriosActivos { get; set; } = new();
+    public int PorcentajeAnticipoMinimo { get; set; }
+
+    // L1: criterios de ordenamiento (alternan asc/desc al hacer clic).
+    public string? FolioSort { get; set; }
+    public string? ClienteSort { get; set; }
+    public string? TotalSort { get; set; }
+    public string? FechaSort { get; set; }
+    public string? VencimientoSort { get; set; }
+
+    [BindProperty(SupportsGet = true)] public string? Buscar { get; set; }
+    [BindProperty(SupportsGet = true)] public string? SortOrder { get; set; }
+
+    [BindProperty] public int IdCotizacionConvertir { get; set; }
+    [BindProperty] public int IdLaboratorio { get; set; }
+    [BindProperty] public DateOnly? FechaPromesa { get; set; }
+    [BindProperty] public decimal AnticipoMonto { get; set; }
+    [BindProperty] public string FormaPagoAnticipo { get; set; } = "Efectivo";
+
+    public async Task OnGetAsync()
+    {
+        // L1 (restaurado del original): alternancia del criterio al hacer clic.
+        FolioSort = SortOrder == "folio_asc" ? "folio_desc" : "folio_asc";
+        ClienteSort = SortOrder == "cliente_asc" ? "cliente_desc" : "cliente_asc";
+        TotalSort = SortOrder == "total_asc" ? "total_desc" : "total_asc";
+        FechaSort = SortOrder == "fecha_asc" ? "fecha_desc" : "fecha_asc";
+        VencimientoSort = SortOrder == "vencimiento_asc" ? "vencimiento_desc" : "vencimiento_asc";
+
+        LaboratoriosActivos = await _context.Laboratorios.AsNoTracking().Where(l => l.Activo).OrderBy(l => l.Nombre).ToListAsync();
+        var param = await _context.ParametroNegocios.AsNoTracking().FirstOrDefaultAsync();
+        PorcentajeAnticipoMinimo = param?.AnticipoMinimo ?? 50;
+
+        var query = _context.Cotizaciones
+            .AsNoTracking()
+            .Include(c => c.IdClienteNavigation)
+            .Include(c => c.IdEmpleadoNavigation)
+            .Include(c => c.Pedidos)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(Buscar))
         {
-            _context = context;
+            string b = Buscar.Trim().ToLower();
+            query = query.Where(c => c.IdClienteNavigation.Nombre.ToLower().Contains(b)
+                                  || c.IdCotizacion.ToString() == b);
         }
 
-        public IList<Cotizacion> CotizacionesLista { get; set; } = default!;
-
-        // SCRUM-15 HU-11: parámetros del negocio (AnticipoMinimo) para el modal de anticipo.
-        public ParametroNegocio? Parametros { get; set; }
-
-        // Propiedades para almacenar el estado actual del ordenamiento
-        public string FolioSort { get; set; }
-        public string ClienteSort { get; set; }
-        public string TotalSort { get; set; }
-        public string FechaSort { get; set; }
-        public string VencimientoSort { get; set; }
-
-        public async Task OnGetAsync(string sortOrder)
+        // L1: ordenamiento por columnas (por defecto, las más recientes primero).
+        query = SortOrder switch
         {
-            // Lógica de alternancia: invierte el orden si se hace clic repetidamente
-            FolioSort = sortOrder == "folio_asc" ? "folio_desc" : "folio_asc";
-            ClienteSort = sortOrder == "cliente_asc" ? "cliente_desc" : "cliente_asc";
-            TotalSort = sortOrder == "total_asc" ? "total_desc" : "total_asc";
-            FechaSort = sortOrder == "fecha_asc" ? "fecha_desc" : "fecha_asc";
-            VencimientoSort = sortOrder == "vencimiento_asc" ? "vencimiento_desc" : "vencimiento_asc";
+            "folio_asc" => query.OrderBy(c => c.IdCotizacion),
+            "folio_desc" => query.OrderByDescending(c => c.IdCotizacion),
+            "cliente_asc" => query.OrderBy(c => c.IdClienteNavigation.Nombre),
+            "cliente_desc" => query.OrderByDescending(c => c.IdClienteNavigation.Nombre),
+            "total_asc" => query.OrderBy(c => c.TotalCalculado),
+            "total_desc" => query.OrderByDescending(c => c.TotalCalculado),
+            "fecha_asc" => query.OrderBy(c => c.FechaCotizo),
+            "fecha_desc" => query.OrderByDescending(c => c.FechaCotizo),
+            "vencimiento_asc" => query.OrderBy(c => c.FechaExpiracion),
+            "vencimiento_desc" => query.OrderByDescending(c => c.FechaExpiracion),
+            _ => query.OrderByDescending(c => c.IdCotizacion)
+        };
 
-            // Consulta base
-            IQueryable<Cotizacion> query = _context.Cotizaciones
-                .Include(c => c.IdClienteNavigation)
-                .Include(c => c.IdEmpleadoNavigation)
-                .Include(c => c.Pedidos);
+        CotizacionesList = await query
+            .Take(100)
+            .ToListAsync();
+    }
 
-            // Aplicar el ordenamiento según el parámetro recibido
-            switch (sortOrder)
-            {
-                case "folio_asc":
-                    query = query.OrderBy(c => c.IdCotizacion);
-                    break;
-                case "folio_desc":
-                    query = query.OrderByDescending(c => c.IdCotizacion);
-                    break;
-                case "cliente_asc":
-                    query = query.OrderBy(c => c.IdClienteNavigation.Nombre);
-                    break;
-                case "cliente_desc":
-                    query = query.OrderByDescending(c => c.IdClienteNavigation.Nombre);
-                    break;
-                case "total_asc":
-                    query = query.OrderBy(c => c.TotalCalculado);
-                    break;
-                case "total_desc":
-                    query = query.OrderByDescending(c => c.TotalCalculado);
-                    break;
-                case "fecha_asc":
-                    query = query.OrderBy(c => c.FechaCotizo);
-                    break;
-                case "fecha_desc":
-                    query = query.OrderByDescending(c => c.FechaCotizo);
-                    break;
-                case "vencimiento_asc":
-                    query = query.OrderBy(c => c.FechaExpiracion);
-                    break;
-                case "vencimiento_desc":
-                    query = query.OrderByDescending(c => c.FechaExpiracion);
-                    break;
-                default:
-                    // Orden por defecto: las más recientes primero
-                    query = query.OrderByDescending(c => c.FechaCotizo);
-                    break;
-            }
+    public async Task<IActionResult> OnPostConvertirPedidoAsync()
+    {
+        if (!TryObtenerIdEmpleado(out int empleadoId))
+            return RedirectToPage("/login");
 
-            CotizacionesLista = await query.ToListAsync();
-
-            Parametros = await _context.ParametroNegocios.FirstOrDefaultAsync(p => p.IdParametro == 1);
+        var caja = await _context.CajaTurno.FirstOrDefaultAsync(c => c.Estado == "Abierta");
+        if (caja == null)
+        {
+            TempData["ErrorMessage"] = "Debes abrir un turno de caja para cobrar el anticipo del pedido.";
+            return RedirectToPage("/Index");
         }
 
-        public async Task<IActionResult> OnPostConvertirPedidoAsync(int idCotizacion, decimal anticipo, string? formaPago)
+        var cot = await _context.Cotizaciones
+            .Include(c => c.IdClienteNavigation)
+            .Include(c => c.IdRecetaNavigation)
+            .Include(c => c.Pedidos)
+            .FirstOrDefaultAsync(c => c.IdCotizacion == IdCotizacionConvertir);
+
+        if (cot == null)
         {
-            var cotizacion = await _context.Cotizaciones
-                .Include(c => c.IdClienteNavigation)
-                .FirstOrDefaultAsync(c => c.IdCotizacion == idCotizacion);
+            TempData["ErrorMessage"] = "La cotización no existe.";
+            return RedirectToPage();
+        }
 
-            if (cotizacion == null)
-            {
-                return NotFound();
-            }
+        if (cot.Pedidos.Any())
+        {
+            TempData["ErrorMessage"] = "Esta cotización ya fue convertida en un pedido.";
+            return RedirectToPage();
+        }
 
-            if (cotizacion.FechaExpiracion < DateOnly.FromDateTime(DateTime.Now))
-            {
-                TempData["MensajePedido"] = "La cotización ya está vencida y no se puede convertir en pedido.";
-                return RedirectToPage();
-            }
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        if (cot.FechaExpiracion < hoy || cot.IdRecetaNavigation.Vigencia < hoy)
+        {
+            TempData["ErrorMessage"] = "La cotización o su receta ya expiraron.";
+            return RedirectToPage();
+        }
 
-            var laboratorioActivo = await _context.Laboratorios.FirstOrDefaultAsync(l => l.Activo == true);
-            if (laboratorioActivo == null)
-            {
-                TempData["MensajePedido"] = "No hay ningún laboratorio activo para enviar el pedido.";
-                return RedirectToPage();
-            }
+        var param = await _context.ParametroNegocios.AsNoTracking().FirstOrDefaultAsync();
+        int pctMin = param?.AnticipoMinimo ?? 50;
+        decimal minRequerido = decimal.Round(cot.TotalCalculado * (pctMin / 100m), 2);
 
-            // SCRUM-15 HU-11: anticipo al crear el pedido.
-            // Si el cliente deja anticipo, debe ser al menos el % mínimo
-            // configurado en Precios (AnticipoMinimo, por defecto 50%) y no
-            // mayor que el total. El anticipo se cobra en caja: se registra
-            // como Venta ligada al pedido (igual que la liquidación de
-            // SCRUM-12, la Venta ES el movimiento de caja, no se crea además
-            // un MovimientoCaja). Anticipo en 0 = pedido sin anticipo, como antes.
-            var param = await _context.ParametroNegocios.FirstOrDefaultAsync(p => p.IdParametro == 1);
-            int pctMinimo = param?.AnticipoMinimo ?? 50;
-            decimal minimoAnticipo = cotizacion.TotalCalculado * pctMinimo / 100m;
+        if (AnticipoMonto < minRequerido || AnticipoMonto > cot.TotalCalculado)
+        {
+            TempData["ErrorMessage"] = $"El anticipo debe ser mínimo ${minRequerido:0.00} y máximo ${cot.TotalCalculado:0.00}.";
+            return RedirectToPage();
+        }
 
-            if (anticipo < 0 || anticipo > cotizacion.TotalCalculado)
-            {
-                TempData["MensajePedido"] = "El anticipo debe estar entre $0 y el total de la cotización.";
-                return RedirectToPage();
-            }
-
-            if (anticipo > 0 && anticipo < minimoAnticipo)
-            {
-                TempData["MensajePedido"] = $"El anticipo mínimo es de ${minimoAnticipo:0.00} ({pctMinimo}% del total).";
-                return RedirectToPage();
-            }
-
-            CajaTurno? caja = null;
-            Producto? productoAnticipo = null;
-            if (anticipo > 0)
-            {
-                caja = await _context.CajaTurno.FirstOrDefaultAsync(c => c.Estado == "Abierta");
-                if (caja == null)
-                {
-                    TempData["MensajePedido"] = "No hay ninguna caja abierta: abre la caja para cobrar el anticipo, o deja el anticipo en 0.";
-                    return RedirectToPage();
-                }
-
-                productoAnticipo = await _context.Productos
-                    .FirstOrDefaultAsync(pr => pr.Nombre == "Anticipo pedido");
-                if (productoAnticipo == null)
-                {
-                    TempData["MensajePedido"] = "Falta el producto genérico 'Anticipo pedido'. Aplica el script 15-anticipo.sql antes de convertir con anticipo.";
-                    return RedirectToPage();
-                }
-            }
-
-            using var transaction = await _context.Database.BeginTransactionAsync();
+        // C3: productos del apartado (arreglo Lineas del DetalleCotizacion;
+        // las cotizaciones viejas solo traen IdProducto único).
+        int? idProductoArmazon = null;
+        var conteoProductos = new Dictionary<int, int>();
+        bool detalleInvalido = false;
+        if (!string.IsNullOrWhiteSpace(cot.DetalleCotizacion))
+        {
             try
             {
-                var nuevoPedido = new Pedido
+                using var doc = JsonDocument.Parse(cot.DetalleCotizacion);
+                if (doc.RootElement.TryGetProperty("Lineas", out var propLineas) && propLineas.ValueKind == JsonValueKind.Array)
                 {
-                    IdCliente = cotizacion.IdCliente,
-                    IdCotizacion = cotizacion.IdCotizacion,
-                    IdLaboratorio = laboratorioActivo.IdLaboratorio,
-                    FechaRegisEp = DateOnly.FromDateTime(DateTime.Now),
-                    FechaPromesa = DateOnly.FromDateTime(DateTime.Now.AddDays(7)),
-                    Estado = "Registrado",
-                    Anticipo = anticipo > 0,
-                    AnticipoTotal = anticipo > 0 ? anticipo : null,
-                    SaldoPendiente = cotizacion.TotalCalculado - anticipo,
-                    Telefono = cotizacion.IdClienteNavigation?.Telefono ?? "0000000000"
-                };
-
-                _context.Pedidos.Add(nuevoPedido);
-                await _context.SaveChangesAsync();
-
-                if (anticipo > 0)
-                {
-                    var empleadoId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-                    var ventaAnticipo = new Venta
+                    foreach (var lin in propLineas.EnumerateArray())
                     {
-                        IdCliente = cotizacion.IdCliente,
-                        IdProducto = productoAnticipo!.IdProducto,
-                        Total = anticipo,
-                        IdCajaTurno = caja!.IdCajaTurno,
-                        IdPedido = nuevoPedido.FolioPedido,
-                        Fecha = DateOnly.FromDateTime(DateTime.Today),
-                        IdEmpleado = empleadoId,
-                        FormaPago = string.IsNullOrWhiteSpace(formaPago) ? "Efectivo" : formaPago
-                    };
-                    _context.Venta.Add(ventaAnticipo);
-                    await _context.SaveChangesAsync();
+                        if (lin.TryGetProperty("Tipo", out var propTipo) && propTipo.GetString() == "producto"
+                            && lin.TryGetProperty("Id", out var propId) && propId.ValueKind == JsonValueKind.Number
+                            && propId.GetInt32() > 0)
+                        {
+                            int idProd = propId.GetInt32();
+                            conteoProductos[idProd] = conteoProductos.GetValueOrDefault(idProd) + 1;
+                        }
+                    }
                 }
-
-                await transaction.CommitAsync();
-
-                TempData["MensajePedido"] = anticipo > 0
-                    ? $"El pedido #{nuevoPedido.FolioPedido} ha sido creado con anticipo de ${anticipo:0.00} ({formaPago}). Saldo pendiente: ${nuevoPedido.SaldoPendiente:0.00}."
-                    : $"El pedido #{nuevoPedido.FolioPedido} ha sido creado a partir de la cotización #{cotizacion.IdCotizacion}. Sin anticipo: saldo pendiente ${nuevoPedido.SaldoPendiente:0.00}.";
+                else if (doc.RootElement.TryGetProperty("IdProducto", out var propId) && propId.ValueKind == JsonValueKind.Number
+                    && propId.GetInt32() > 0)
+                {
+                    idProductoArmazon = propId.GetInt32();
+                    conteoProductos[idProductoArmazon.Value] = 1;
+                }
             }
-            catch (Exception ex)
+            catch
             {
-                await transaction.RollbackAsync();
-                TempData["MensajePedido"] = $"No se pudo crear el pedido: {ex.InnerException?.Message ?? ex.Message}";
+                detalleInvalido = true;
+            }
+        }
+        if (conteoProductos.Any())
+        {
+            idProductoArmazon = conteoProductos.Keys.First();
+        }
+
+        if (detalleInvalido)
+        {
+            TempData["ErrorMessage"] = "El detalle de la cotización está dañado y no se puede convertir. Revisa la cotización antes de continuar.";
+            return RedirectToPage();
+        }
+
+        // La venta del anticipo se liga al armazón cotizado o, si la cotización
+        // no tiene armazón (solo mica), al producto genérico 'Anticipo pedido'.
+        // Nunca al producto 1 ('Ray-Ban Clubmaster'), un armazón real no vendido.
+        int? idProductoVentaAnticipo = idProductoArmazon;
+        if (AnticipoMonto > 0m && !idProductoVentaAnticipo.HasValue)
+        {
+            var prodGenerico = await _context.Productos
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Nombre == "Anticipo pedido");
+            if (prodGenerico == null)
+            {
+                TempData["ErrorMessage"] = "Falta el producto genérico 'Anticipo pedido' en la base de datos. Agrégalo en el catálogo antes de convertir con anticipo.";
                 return RedirectToPage();
             }
+            idProductoVentaAnticipo = prodGenerico.IdProducto;
+        }
 
+        using var tx = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            // C3: descontar del stock cada producto del apartado (agrupado).
+            foreach (var kv in conteoProductos)
+            {
+                var prod = await _context.Productos.FirstOrDefaultAsync(p => p.IdProducto == kv.Key);
+                if (prod == null || (prod.Existencia ?? 0) < kv.Value)
+                {
+                    await tx.RollbackAsync();
+                    TempData["ErrorMessage"] = $"El producto cotizado '{prod?.Nombre ?? "#" + kv.Key}' ya no cuenta con existencia suficiente.";
+                    return RedirectToPage();
+                }
+                prod.Existencia = (prod.Existencia ?? 0) - kv.Value;
+            }
+
+            if (cot.IdVentaExamenBonificado.HasValue)
+            {
+                var vEx = await _context.Venta.FirstOrDefaultAsync(v => v.FolioVenta == cot.IdVentaExamenBonificado.Value);
+                if (vEx != null) vEx.CreditoExamenUsado = true;
+            }
+
+            decimal saldo = decimal.Round(cot.TotalCalculado - AnticipoMonto, 2);
+
+            var pedido = new Pedido
+            {
+                IdCliente = cot.IdCliente,
+                IdCotizacion = cot.IdCotizacion,
+                IdLaboratorio = IdLaboratorio,
+                Telefono = cot.IdClienteNavigation.Telefono ?? "Sin teléfono",
+                FechaRegisEp = hoy,
+                FechaPromesa = FechaPromesa ?? hoy.AddDays(5),
+                Anticipo = AnticipoMonto > 0m,
+                AnticipoTotal = decimal.Round(AnticipoMonto, 2),
+                SaldoPendiente = saldo,
+                Estado = "En laboratorio"
+            };
+
+            _context.Pedidos.Add(pedido);
+            await _context.SaveChangesAsync();
+
+            _context.HistorialPedido.Add(new HistorialPedido
+            {
+                FolioPedido = pedido.FolioPedido,
+                IdEmpleado = empleadoId,
+                Estado = "En laboratorio",
+                FechaCambio = DateTime.Now,
+                Comentario = $"Convertido desde Cotización #{cot.IdCotizacion}. Anticipo: ${AnticipoMonto:0.00}."
+            });
+
+            if (AnticipoMonto > 0m)
+            {
+                var ventaAnticipo = new Venta
+                {
+                    IdCliente = cot.IdCliente,
+                    IdEmpleado = empleadoId,
+                    IdProducto = idProductoVentaAnticipo!.Value,
+                    IdCajaTurno = caja.IdCajaTurno,
+                    IdPedido = pedido.FolioPedido,
+                    Fecha = hoy,
+                    Cantidad = 1,
+                    PrecioVenta = decimal.Round(AnticipoMonto, 2),
+                    Descuento = 0m,
+                    Total = decimal.Round(AnticipoMonto, 2),
+                    FormaPago = FormaPagoAnticipo,
+                    EfectivoRecibido = FormaPagoAnticipo == "Efectivo" ? decimal.Round(AnticipoMonto, 2) : null,
+                    Cambio = 0m,
+                    ExamenComprado = false,
+                    CreditoExamenUsado = false,
+                    Estado = "Activa"
+                };
+
+                _context.Venta.Add(ventaAnticipo);
+                await _context.SaveChangesAsync();
+
+                _context.PagoVenta.Add(new PagoVenta
+                {
+                    FolioVenta = ventaAnticipo.FolioVenta,
+                    FormaPago = FormaPagoAnticipo,
+                    Monto = decimal.Round(AnticipoMonto, 2),
+                    Referencia = $"Anticipo Pedido #{pedido.FolioPedido}"
+                });
+
+                _context.Tickets.Add(new Ticket { FolioVenta = ventaAnticipo.FolioVenta });
+            }
+
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            TempData["SuccessMessage"] = $"Pedido #{pedido.FolioPedido} generado correctamente.";
             return RedirectToPage("/TableroPedidos");
         }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            TempData["ErrorMessage"] = $"Error al convertir cotización: {ex.Message}";
+            return RedirectToPage();
+        }
+    }
+
+    private bool TryObtenerIdEmpleado(out int idEmpleado)
+    {
+        idEmpleado = 0;
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(claim, out idEmpleado) && idEmpleado > 0;
     }
 }

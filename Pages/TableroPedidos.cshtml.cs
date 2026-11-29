@@ -3,227 +3,271 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
+using Proyecto.Services;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+[Authorize(Roles = "Encargado,Vendedor")]
+public class TableroPedidosModel : PageModel
 {
-    [Authorize(Roles = "Encargado,Vendedor")]
-    public class TableroPedidosModel : PageModel
+    private readonly MiApplicationDbContext _context;
+    private readonly AutorizacionService _authService;
+
+    public TableroPedidosModel(MiApplicationDbContext context, AutorizacionService authService)
     {
-        private readonly MiApplicationDbContext _context;
+        _context = context;
+        _authService = authService;
+    }
 
-        public TableroPedidosModel(MiApplicationDbContext context)
+    public List<Pedido> PedidosList { get; set; } = new();
+
+    // Cancelaciones de pedido ya aprobadas y vigentes, por folio: el motivo
+    // ya está guardado en la autorización y no se vuelve a pedir.
+    public Dictionary<int, Autorizacion> AutorizacionesAprobadasPedido { get; set; } = new();
+
+    [BindProperty(SupportsGet = true)] public string? FiltroEstado { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Buscar { get; set; }
+
+    [BindProperty] public int FolioPedido { get; set; }
+    [BindProperty] public string NuevoEstado { get; set; } = string.Empty;
+    [BindProperty] public string? Comentario { get; set; }
+
+    // Cancelación de pedido
+    [BindProperty] public string? MotivoCancelacion { get; set; }
+    [BindProperty] public string? EncargadoUsuario { get; set; }
+    [BindProperty] public string? EncargadoContrasena { get; set; }
+    [BindProperty] public int? IdAutorizacionAprobada { get; set; }
+
+    public async Task OnGetAsync()
+    {
+        var query = _context.Pedidos
+            .AsNoTracking()
+            .Include(p => p.IdClienteNavigation)
+            .Include(p => p.IdLaboratorioNavigation)
+            .Include(p => p.IdCotizacionNavigation)
+            .Include(p => p.HistorialPedidos).ThenInclude(h => h.IdEmpleadoNavigation)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(FiltroEstado))
+            query = query.Where(p => p.Estado == FiltroEstado);
+
+        if (!string.IsNullOrWhiteSpace(Buscar))
         {
-            _context = context;
+            string b = Buscar.Trim();
+            string bl = b.ToLower();
+            query = query.Where(p => p.FolioPedido.ToString() == b
+                                  || p.Telefono == b
+                                  || p.IdClienteNavigation.Nombre.ToLower().Contains(bl));
         }
 
-        [BindProperty(SupportsGet = true)]
-        public string Buscar { get; set; }
+        PedidosList = await query
+            .OrderBy(p => p.FechaPromesa)
+            .ThenBy(p => p.FolioPedido)
+            .ToListAsync();
 
-        public List<Pedido> PedidosList { get; set; } = new List<Pedido>();
-        public List<string> EstadosDefinidos { get; set; } = new List<string>
+        // Cancelaciones ya aprobadas y vigentes (últimas 2 h): el modal
+        // muestra el motivo guardado y no lo vuelve a pedir.
+        if (TryObtenerIdEmpleado(out int idEmp) && PedidosList.Any())
         {
-            "Registrado", "En proceso",
-            "Con incidencia", "Terminado", "Recibido en óptica", "Listo para entrega"
-        };
-
-        public async Task OnGetAsync()
-        {
-            var query = _context.Pedidos
-                .Include(p => p.IdClienteNavigation)
-                .Include(p => p.IdLaboratorioNavigation)
-                .Include(p => p.HistorialPedidos)
-                    .ThenInclude(h => h.IdEmpleadoNavigation)
-                .AsQueryable();
-
-            if (!string.IsNullOrWhiteSpace(Buscar))
-            {
-                // Búsqueda exacta por folio o teléfono
-                query = query.Where(p => p.FolioPedido.ToString() == Buscar || p.Telefono == Buscar);
-            }
-            else
-            {
-                // Tablero general (oculta Entregados y Cancelados)
-                query = query.Where(p => p.Estado != "Entregado" && p.Estado != "Cancelado");
-            }
-
-            PedidosList = await query.OrderBy(p => p.FechaPromesa).ToListAsync();
+            var foliosRef = PedidosList.Select(p => p.FolioPedido.ToString()).ToList();
+            var limite = DateTime.Now.AddHours(-2);
+            var aprobadas = await _context.Autorizaciones
+                .AsNoTracking()
+                .Where(a => a.IdEmpleadoSolicita == idEmp
+                         && a.TipoAccion == "Cancelación de Pedido"
+                         && a.Estado == "Aprobada" && !a.Usada
+                         && a.FechaResolucion != null && a.FechaResolucion >= limite
+                         && foliosRef.Contains(a.FolioReferencia!))
+                .OrderByDescending(a => a.FechaResolucion)
+                .ToListAsync();
+            AutorizacionesAprobadasPedido = aprobadas
+                .GroupBy(a => a.FolioReferencia!)
+                .ToDictionary(g => int.Parse(g.Key), g => g.First());
         }
+    }
 
-        public bool EsAtrasado(DateOnly? fechaPromesa)
+    // Mapa de transiciones válidas (vocabulario v7 + estados del repo).
+    // "Terminado" y "Recibido en óptica" son pasos diferenciados con
+    // candado (decisión 4b): solo se recibe lo terminado, y solo se avisa /
+    // se marca listo lo ya recibido en óptica.
+    private static readonly Dictionary<string, string[]> TransicionesValidas = new()
+    {
+        ["Registrado"] = new[] { "En laboratorio", "En proceso" },
+        ["En laboratorio"] = new[] { "En control de calidad", "Con incidencia" },
+        ["En control de calidad"] = new[] { "Terminado", "Con incidencia" },
+        ["En proceso"] = new[] { "Terminado", "En control de calidad", "Con incidencia" },
+        ["Terminado"] = new[] { "Recibido en óptica", "Con incidencia" },
+        ["Recibido en óptica"] = new[] { "Listo para entrega" },
+        ["Listo para entrega"] = new[] { "Entregado" },
+        ["Con incidencia"] = new[] { "En laboratorio", "En proceso" },
+    };
+
+    public async Task<IActionResult> OnPostCambiarEstadoAsync()
+    {
+        if (!TryObtenerIdEmpleado(out int empleadoId))
+            return RedirectToPage("/login");
+
+        var pedido = await _context.Pedidos.FirstOrDefaultAsync(p => p.FolioPedido == FolioPedido);
+        if (pedido == null)
         {
-            if (!fechaPromesa.HasValue) return false;
-            return fechaPromesa.Value < DateOnly.FromDateTime(DateTime.Today);
-        }
-
-        public bool VenceManana(DateOnly? fechaPromesa)
-        {
-            if (!fechaPromesa.HasValue) return false;
-            return fechaPromesa.Value == DateOnly.FromDateTime(DateTime.Today.AddDays(1));
-        }
-
-        // 1. RECIBIR PEDIDO (CALIDAD OK)
-        // 1. RECIBIR PEDIDO (CALIDAD OK) -> Pasa a "Listo para entrega"
-        // 1. RECIBIR PEDIDO (CALIDAD OK) -> Pasa a "Recibido en óptica"
-        public async Task<IActionResult> OnPostRecibirOkAsync(int id)
-        {
-            var pedido = await _context.Pedidos.FindAsync(id);
-            if (pedido == null) return NotFound();
-
-            // Corrección: solo se puede recibir cuando el trabajo está
-            // "Terminado". Sin este candado, recibir un pedido "En proceso"
-            // saltaba directo a "Recibido en óptica" aunque los lentes
-            // siguieran en producción.
-            if (pedido.Estado != "Terminado")
-            {
-                TempData["ErrorEntrega"] = $"El pedido #{pedido.FolioPedido} no se puede recibir porque está en '{pedido.Estado}'. Solo se recibe cuando el trabajo esté 'Terminado'.";
-                return RedirectToPage();
-            }
-
-            pedido.Estado = "Recibido en óptica";
-            await _context.SaveChangesAsync();
-
-            TempData["MensajePedido"] = $"Pedido #{pedido.FolioPedido} recibido físicamente en la óptica.";
+            TempData["ErrorMessage"] = "Pedido no encontrado.";
             return RedirectToPage();
         }
 
-        // 2. ENVIAR AVISO WHATSAPP -> Pasa a "Listo para entrega"
-        public async Task<IActionResult> OnPostAvisarClienteAsync(int id)
+        if (pedido.Estado == "Entregado" || pedido.Estado == "Cancelado")
         {
-            var pedido = await _context.Pedidos.Include(p => p.IdClienteNavigation).FirstOrDefaultAsync(p => p.FolioPedido == id);
-            if (pedido == null) return NotFound();
-
-            // Corrección: el aviso solo tiene sentido desde "Recibido en
-            // óptica" (o reenviarlo ya en "Listo para entrega"). Desde otro
-            // estado saltaba el flujo y marcaba el pedido como listo sin
-            // haberlo recibido.
-            if (pedido.Estado != "Recibido en óptica" && pedido.Estado != "Listo para entrega")
-            {
-                TempData["ErrorEntrega"] = $"No se puede avisar al cliente del pedido #{pedido.FolioPedido} porque está en '{pedido.Estado}'. Primero debe estar 'Recibido en óptica'.";
-                return RedirectToPage();
-            }
-
-            // Actualizamos el estado a "Listo para entrega" al notificar
-            pedido.Estado = "Listo para entrega";
-            await _context.SaveChangesAsync();
-
-            // Generar enlace de WhatsApp
-            string nombre = pedido.IdClienteNavigation?.Nombre ?? "Cliente";
-            string tel = pedido.Telefono ?? pedido.IdClienteNavigation?.Telefono ?? "";
-            string mensaje = $"Hola {nombre}, te saludamos de la óptica. Tu pedido #{pedido.FolioPedido} ya está listo para recoger. " +
-                             (pedido.SaldoPendiente > 0 ? $"Tu saldo pendiente es de ${pedido.SaldoPendiente:0.00}. ¡Te esperamos!" : "Tu pedido está totalmente pagado. ¡Te esperamos!");
-
-            string telLimpio = new string(tel.Where(char.IsDigit).ToArray());
-            if (!telLimpio.StartsWith("52") && telLimpio.Length == 10) telLimpio = "52" + telLimpio;
-
-            string urlWa = $"https://wa.me/{telLimpio}?text={Uri.EscapeDataString(mensaje)}";
-
-            return Redirect(urlWa);
-        }
-
-        // 1.1 REGISTRAR INCIDENCIA (DEFECTO DE FÁBRICA)
-        public async Task<IActionResult> OnPostRegistrarIncidenciaAsync(int id, string motivoIncidencia)
-        {
-            var pedido = await _context.Pedidos.FindAsync(id);
-            if (pedido == null) return NotFound();
-
-            // Corrección: la incidencia solo se reporta mientras el pedido
-            // está en el laboratorio (En proceso / Terminado).
-            if (pedido.Estado != "En proceso" && pedido.Estado != "Terminado")
-            {
-                TempData["ErrorEntrega"] = $"No se puede registrar incidencia en el pedido #{pedido.FolioPedido} porque está en '{pedido.Estado}'.";
-                return RedirectToPage();
-            }
-
-            pedido.Estado = "Con incidencia";
-            // Opcional: Si deseas guardar el motivo en un campo de notas/comentarios o en el historial
-
-            await _context.SaveChangesAsync();
-
-            TempData["MensajeIncidencia"] = $"El pedido #{pedido.FolioPedido} fue devuelto al laboratorio por incidencia de calidad.";
+            TempData["ErrorMessage"] = "No se puede modificar un pedido ya entregado o cancelado.";
             return RedirectToPage();
         }
 
-        // 2. FUNCIÓN DE APOYO PARA WHATSAPP (Criterio 2)
-        public string GenerarEnlaceWhatsApp(string telefono, string nombreCliente, int folio, decimal saldo)
+        if (string.IsNullOrWhiteSpace(NuevoEstado))
         {
-            string mensaje = $"Hola {nombreCliente}, te saludamos de la óptica. Tu pedido #{folio} ya está listo para recoger. " +
-                             (saldo > 0 ? $"Tu saldo pendiente es de ${saldo:0.00}. ¡Te esperamos!" : "Tu pedido está totalmente pagado. ¡Te esperamos!");
-
-            string telLimpio = new string(telefono?.Where(char.IsDigit).ToArray() ?? Array.Empty<char>());
-            if (!telLimpio.StartsWith("52") && telLimpio.Length == 10)
-            {
-                telLimpio = "52" + telLimpio;
-            }
-
-            return $"https://wa.me/{telLimpio}?text={Uri.EscapeDataString(mensaje)}";
+            TempData["ErrorMessage"] = "Selecciona el nuevo estado del pedido.";
+            return RedirectToPage();
         }
 
-        // 3. MARCAR COMO ENTREGADO (Con saldo pendiente redirige a caja - Criterio 3)
-        public async Task<IActionResult> OnPostEntregarAsync(int id)
+        if (NuevoEstado == pedido.Estado)
         {
-            var pedido = await _context.Pedidos.FindAsync(id);
-            if (pedido == null) return NotFound();
+            TempData["SuccessMessage"] = $"El pedido #{pedido.FolioPedido} ya estaba en '{pedido.Estado}'; no se hizo ningún cambio.";
+            return RedirectToPage();
+        }
 
-            // Corrección: solo se puede entregar en "Listo para entrega". Sin
-            // este candado un pedido en Registrado / En proceso / Terminado /
-            // Recibido en óptica se podía marcar Entregado (o liquidar en caja)
-            // aunque los lentes ni siquiera estuvieran listos.
-            if (pedido.Estado != "Listo para entrega")
+        if (!TransicionesValidas.TryGetValue(pedido.Estado, out var permitidos) || !permitidos.Contains(NuevoEstado))
+        {
+            TempData["ErrorMessage"] = $"No se puede pasar el pedido #{pedido.FolioPedido} de '{pedido.Estado}' a '{NuevoEstado}'.";
+            return RedirectToPage();
+        }
+
+        if (NuevoEstado == "Con incidencia" && string.IsNullOrWhiteSpace(Comentario))
+        {
+            TempData["ErrorMessage"] = "Indica el motivo de la incidencia.";
+            return RedirectToPage();
+        }
+
+        if (NuevoEstado == "Entregado")
+        {
+            if (pedido.SaldoPendiente > 0m)
             {
-                TempData["ErrorEntrega"] = $"El pedido #{pedido.FolioPedido} no se puede entregar porque está en '{pedido.Estado}'. Solo se entrega cuando esté 'Listo para entrega'.";
-                return RedirectToPage();
+                // T4: con saldo pendiente no se bloquea la entrega, se
+                // redirige a caja para liquidarlo (el grupo 2 implementa
+                // /Index?folioPedido=N).
+                return RedirectToPage("/Index", new { folioPedido = pedido.FolioPedido });
             }
-
-            if (pedido.SaldoPendiente > 0)
-            {
-                // Observación PO (SCRUM-18/19): con saldo pendiente no se bloquea la
-                // entrega, se redirige a caja para liquidar el sobrante. El cobro vive
-                // en el zip SCRUM-12-HU19-Caja, que consume el parámetro folioPedido.
-                return RedirectToPage("/Index", new { folioPedido = id });
-            }
-
-            pedido.Estado = "Entregado";
             pedido.FechaEntregaReal = DateTime.Now;
-            await _context.SaveChangesAsync();
-
-            TempData["MensajePedido"] = $"¡Pedido #{pedido.FolioPedido} entregado con éxito al cliente!";
-            return RedirectToPage();
         }
 
-        // 4. CANCELAR PEDIDO (cualquier estado salvo Entregado/Cancelado).
-        // El anticipo ya cobrado queda registrado como venta y no se
-        // devuelve automáticamente: si el cliente lo reclama, la
-        // devolución se registra aparte en Devoluciones.
-        public async Task<IActionResult> OnPostCancelarAsync(int id, string motivoCancelacion)
+        pedido.Estado = NuevoEstado;
+
+        _context.HistorialPedido.Add(new HistorialPedido
         {
-            var pedido = await _context.Pedidos.FindAsync(id);
-            if (pedido == null) return NotFound();
+            FolioPedido = pedido.FolioPedido,
+            IdEmpleado = empleadoId,
+            Estado = NuevoEstado,
+            FechaCambio = DateTime.Now,
+            Comentario = string.IsNullOrWhiteSpace(Comentario) ? $"Cambio a {NuevoEstado}" : Comentario.Trim()
+        });
 
-            if (pedido.Estado == "Entregado" || pedido.Estado == "Cancelado")
-            {
-                TempData["ErrorEntrega"] = $"El pedido #{pedido.FolioPedido} no se puede cancelar porque está en '{pedido.Estado}'.";
-                return RedirectToPage();
-            }
-            if (string.IsNullOrWhiteSpace(motivoCancelacion))
-            {
-                TempData["ErrorEntrega"] = "Escribe el motivo de la cancelación.";
-                return RedirectToPage();
-            }
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = $"Pedido #{pedido.FolioPedido} actualizado a '{NuevoEstado}'.";
+        return RedirectToPage();
+    }
 
-            pedido.Estado = "Cancelado";
-            _context.HistorialPedido.Add(new HistorialPedido
-            {
-                FolioPedido = id,
-                IdEmpleado = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!),
-                Estado = "Cancelado",
-                FechaCambio = DateTime.Now,
-                Comentario = $"Pedido cancelado: {motivoCancelacion.Trim()}"
-            });
-            await _context.SaveChangesAsync();
+    public async Task<IActionResult> OnPostCancelarPedidoAsync()
+    {
+        if (!TryObtenerIdEmpleado(out int empleadoId))
+            return RedirectToPage("/login");
 
-            TempData["MensajePedido"] = $"Pedido #{pedido.FolioPedido} cancelado.";
+        // Si la cancelación ya fue aprobada, el motivo está guardado en la
+        // autorización: no se vuelve a pedir. Si no hay aprobada vigente,
+        // el motivo es obligatorio (queda en la solicitud nueva).
+        var authAprobada = await _authService.BuscarAprobadaVigenteAsync(
+            empleadoId, "Cancelación de Pedido", FolioPedido.ToString());
+        string motivoFinal = !string.IsNullOrWhiteSpace(MotivoCancelacion)
+            ? MotivoCancelacion.Trim()
+            : authAprobada?.Motivo?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(motivoFinal))
+        {
+            TempData["ErrorMessage"] = "Debes indicar el motivo de la cancelación del pedido.";
             return RedirectToPage();
         }
+
+        var pedido = await _context.Pedidos
+            .Include(p => p.IdCotizacionNavigation)
+            .FirstOrDefaultAsync(p => p.FolioPedido == FolioPedido);
+
+        if (pedido == null || pedido.Estado == "Entregado" || pedido.Estado == "Cancelado")
+        {
+            TempData["ErrorMessage"] = "El pedido no se puede cancelar en su estado actual.";
+            return RedirectToPage();
+        }
+
+        var resAuth = await _authService.ValidarOConsumirAutorizacionAsync(
+            idEmpleadoSolicita: empleadoId,
+            esEncargadoActual: User.IsInRole("Encargado"),
+            tipoAccion: "Cancelación de Pedido",
+            folioReferencia: pedido.FolioPedido.ToString(),
+            motivo: motivoFinal,
+            detalle: $"Cancelación Pedido #{pedido.FolioPedido} (Anticipo pagado: ${pedido.AnticipoTotal:0.00})",
+            usuarioEncargado: EncargadoUsuario,
+            contrasenaEncargado: EncargadoContrasena,
+            idAutorizacionPrevia: IdAutorizacionAprobada);
+
+        if (!resAuth.Autorizado)
+        {
+            TempData["ErrorMessage"] = resAuth.Mensaje;
+            return RedirectToPage();
+        }
+
+        // Reintegrar armazón si venía de cotización con producto físico
+        if (!string.IsNullOrWhiteSpace(pedido.IdCotizacionNavigation.DetalleCotizacion))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(pedido.IdCotizacionNavigation.DetalleCotizacion);
+                if (doc.RootElement.TryGetProperty("IdProducto", out var propId) && propId.ValueKind == JsonValueKind.Number)
+                {
+                    int prodId = propId.GetInt32();
+                    var prod = await _context.Productos.FirstOrDefaultAsync(p => p.IdProducto == prodId);
+                    if (prod != null) prod.Existencia = (prod.Existencia ?? 0) + 1;
+                }
+            }
+            catch { }
+        }
+
+        pedido.Estado = "Cancelado";
+
+        _context.HistorialPedido.Add(new HistorialPedido
+        {
+            FolioPedido = pedido.FolioPedido,
+            IdEmpleado = empleadoId,
+            Estado = "Cancelado",
+            FechaCambio = DateTime.Now,
+            Comentario = $"Cancelado. Motivo: {motivoFinal}"
+        });
+
+        _authService.RegistrarBitacoraSinGuardar(
+            idEmpleado: empleadoId,
+            idEncargado: resAuth.IdEncargadoAutoriza ?? empleadoId,
+            tipoAccion: "Cancelación de Pedido",
+            folioReferencia: pedido.FolioPedido.ToString(),
+            cambioRealizado: $"Pedido #{pedido.FolioPedido} cancelado.",
+            motivo: motivoFinal);
+
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = $"Pedido #{pedido.FolioPedido} cancelado correctamente.";
+        return RedirectToPage();
+    }
+
+    private bool TryObtenerIdEmpleado(out int idEmpleado)
+    {
+        idEmpleado = 0;
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(claim, out idEmpleado) && idEmpleado > 0;
     }
 }

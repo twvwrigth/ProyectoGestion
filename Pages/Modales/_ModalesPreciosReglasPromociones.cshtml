@@ -12,19 +12,19 @@
             </div>
 
             <div class="modal-body p-4">
-                <!-- Barra de Filtros: Nombre y Categoría -->
+                <!-- Barra de Filtros: Nombre + Categoría (búsqueda por servidor, PRP-05/PRP-06) -->
                 <div class="row g-2 mb-3">
-                    <div class="col-md-7">
+                    <div class="col-md-8">
                         <label for="filtroNombreProdModal" class="form-label small fw-semibold text-muted mb-1">Buscar por nombre de producto</label>
                         <div class="input-group">
                             <span class="input-group-text bg-white"><i class="bi bi-box-seam"></i></span>
                             <input type="text" id="filtroNombreProdModal" class="form-control" placeholder="Escribe el nombre del producto..." autocomplete="off" />
                         </div>
                     </div>
-                    <div class="col-md-5">
+                    <div class="col-md-4">
                         <label for="filtroCategoriaProdModal" class="form-label small fw-semibold text-muted mb-1">Filtrar por categoría</label>
                         <select id="filtroCategoriaProdModal" class="form-select">
-                            <option value="0">Todas las categorías</option>
+                            <option value="">Todas las categorías</option>
                             @if (Model.ListaCategorias != null)
                             {
                                 foreach (var cat in Model.ListaCategorias)
@@ -60,13 +60,12 @@
                             </tr>
                         </thead>
                         <tbody id="tbodyResultadosModalPromo">
-                            @if (Model.ListaProductos != null && Model.ListaProductos.Any())
+                            @if (Model.ProductosList != null && Model.ProductosList.Any())
                             {
-                                foreach (var prod in Model.ListaProductos)
+                                foreach (var prod in Model.ProductosList)
                                 {
-                                    var catNombre = prod.IdCategoriaNavigation != null ? prod.IdCategoriaNavigation.NombreCategoria : "General";
                                     var badgeStock = prod.Existencia > 0 ? "bg-success-subtle text-success border-success-subtle" : "bg-danger-subtle text-danger border-danger-subtle";
-                                    <tr style="cursor: pointer;" onclick="toggleFilaProductoModal(@prod.IdProducto, '@prod.Nombre.Replace("'", "\\'")')">
+                                    <tr style="cursor: pointer;" data-nombre="@prod.Nombre" data-categoria="@prod.IdCategoria" onclick="toggleFilaProductoModal(@prod.IdProducto, '@prod.Nombre.Replace("'", "\\'")')">
                                         <td class="text-center" onclick="event.stopPropagation();">
                                             <input class="form-check-input check-modal-promo"
                                                    type="checkbox"
@@ -76,7 +75,7 @@
                                                    onchange="sincronizarSeleccionProducto(@prod.IdProducto, '@prod.Nombre.Replace("'", "\\'")', this.checked)" />
                                         </td>
                                         <td class="fw-medium">@prod.Nombre</td>
-                                        <td><span class="badge bg-light text-dark border">@catNombre</span></td>
+                                        <td><span class="badge bg-light text-dark border">@(prod.IdCategoriaNavigation?.NombreCategoria ?? "General")</span></td>
                                         <td class="fw-semibold text-primary">$@prod.Precio.ToString("0.00")</td>
                                         <td class="text-center">
                                             <span class="badge border @badgeStock">@prod.Existencia</span>
@@ -90,6 +89,9 @@
                                     <td colspan="5" class="text-center text-muted py-4">No hay productos registrados en la base de datos.</td>
                                 </tr>
                             }
+                            <tr id="fila-sin-resultados-modal" style="display: none;">
+                                <td colspan="5" class="text-center text-muted py-4">No se encontraron productos con esos filtros.</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -104,6 +106,77 @@
                     </button>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Mica -->
+<div class="modal fade" id="modalMica" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" asp-page-handler="GuardarMica">
+                <input type="hidden" asp-for="MicaIdEditar" id="inpMicaId" value="0" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Configurar Mica Óptica</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="mb-2">
+                        <label asp-for="MaterialMica" class="form-label fw-semibold">Material *</label>
+                        <input asp-for="MaterialMica" id="inpMicaMat" maxlength="60" class="form-control form-control-sm" placeholder="Ej. CR-39, Policarbonato, Hi-Index" required />
+                    </div>
+                    <div class="mb-2">
+                        <label asp-for="TratamientoMica" class="form-label fw-semibold">Tratamiento</label>
+                        <input asp-for="TratamientoMica" id="inpMicaTrat" maxlength="80" class="form-control form-control-sm" placeholder="Ej. Antirreflejante, Blue Block, Fotocromático" />
+                    </div>
+                    <div class="mb-2">
+                        <label asp-for="RangoGraduacionMica" class="form-label fw-semibold">Rango de Graduación *</label>
+                        <input asp-for="RangoGraduacionMica" id="inpMicaRango" maxlength="80" class="form-control form-control-sm" placeholder="Ej. Esf +/- 4.00, Cil -2.00" required />
+                    </div>
+                    <div class="mb-2">
+                        <label asp-for="PrecioMica" class="form-label fw-semibold">Precio ($) *</label>
+                        <input asp-for="PrecioMica" id="inpMicaPrecio" type="number" step="0.01" min="0" class="form-control form-control-sm" required />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Mica</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Clase de Precio -->
+<div class="modal fade" id="modalClasePrecio" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" asp-page-handler="CrearClasePrecio">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Nueva Clase de Precio</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="mb-2">
+                        <label asp-for="NombreClasePrecio" class="form-label fw-semibold">Nombre de Gama *</label>
+                        <input asp-for="NombreClasePrecio" maxlength="50" class="form-control form-control-sm" placeholder="Ej. Económica, Intermedia, Premium" required />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label asp-for="RangoMinimoClase" class="form-label fw-semibold">Mínimo ($)</label>
+                            <input asp-for="RangoMinimoClase" type="number" min="0" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label asp-for="RangoMaximoClase" class="form-label fw-semibold">Máximo ($)</label>
+                            <input asp-for="RangoMaximoClase" type="number" min="0" class="form-control form-control-sm" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
