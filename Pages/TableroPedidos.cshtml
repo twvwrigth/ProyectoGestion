@@ -192,7 +192,7 @@
                                 <td><span class='badge {(p.Estado == "Entregado" ? "bg-success-subtle text-success" : p.Estado == "Cancelado" ? "bg-danger-subtle text-danger" : "bg-warning-subtle text-dark")}'>{p.Estado}</span></td>
                                 <td class='text-end pe-3 text-nowrap'>
                                     <button type='button' class='btn btn-sm btn-outline-secondary me-1' data-bs-toggle='modal' data-bs-target='#modalHistorial_{p.FolioPedido}'>Historial</button>
-                                    {(p.Estado != "Entregado" && p.Estado != "Cancelado" ? "<button type='button' class='btn btn-sm btn-outline-primary me-1' data-bs-toggle='modal' data-bs-target='#modalEstadoPedido' data-folio='" + p.FolioPedido + "' data-estado='" + p.Estado + "'>Actualizar Estado</button>" + ((User.IsInRole("Encargado") || User.IsInRole("Vendedor")) ? "<button type='button' class='btn btn-sm btn-outline-danger' data-bs-toggle='modal' data-bs-target='#modalCancelarPedido' data-folio='" + p.FolioPedido + "'>Cancelar</button>" : "") : "")}
+                                    {(p.Estado != "Entregado" && p.Estado != "Cancelado" ? "<button type='button' class='btn btn-sm btn-outline-primary me-1' data-bs-toggle='modal' data-bs-target='#modalEstadoPedido' data-folio='" + p.FolioPedido + "' data-estado='" + p.Estado + "'>Actualizar Estado</button>" + ((User.IsInRole("Encargado") || User.IsInRole("Vendedor")) ? "<button type='button' class='btn btn-sm btn-outline-danger' data-bs-toggle='modal' data-bs-target='#modalCancelarPedido' data-folio='" + p.FolioPedido + "' data-anticipo='" + (p.AnticipoTotal ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture) + "'>Cancelar</button>" : "") : "")}
                                 </td>
                             </tr>
                         ")) : "<tr><td colspan='8' class='text-center py-4 text-muted'>No se encontraron pedidos.</td></tr>")}
@@ -265,8 +265,13 @@
             mCancPed.addEventListener('show.bs.modal', function (e) {
                 const btn = e.relatedTarget;
                 const folio = btn.getAttribute('data-folio');
+                const anticipo = parseFloat(btn.getAttribute('data-anticipo')) || 0;
                 document.getElementById('inpFolioCancPed').value = folio;
                 document.getElementById('lblFolioCancPed').textContent = folio;
+                document.getElementById('lblAnticipoCancPed').textContent = '$' + anticipo.toFixed(2);
+                const inpMonto = document.getElementById('inpMontoDevolverCancPed');
+                inpMonto.max = anticipo.toFixed(2);
+                inpMonto.value = anticipo.toFixed(2);
                 const ap = autorizacionesAprobadasPedido[folio];
                 const nota = document.getElementById('notaAutorizacionCancPed');
                 const txtMotivo = document.getElementById('txtMotivoCancPed');

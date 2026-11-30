@@ -108,7 +108,7 @@
                                     <td class="text-start text-muted small">
                                         @if (!string.IsNullOrEmpty(c.DetalleCotizacion))
                                         {
-                                            @c.DetalleCotizacion
+                                            @Proyecto.Services.CotizacionDetalleHelper.Formatear(c.DetalleCotizacion, c.BonificacionExamen)
                                         }
                                         else
                                         {
@@ -215,6 +215,26 @@
                             </select>
                         </div>
                     </div>
+                    <div id="secAnticipoMenorLista" class="p-2 bg-warning-subtle border rounded mt-2 d-none">
+                        <div class="fw-bold mb-1">Anticipo menor al mínimo — se pide autorización al encargado</div>
+                        <div class="mb-2">
+                            <label asp-for="MotivoAnticipoMenor" class="form-label fw-semibold">Razón *</label>
+                            <textarea asp-for="MotivoAnticipoMenor" id="txtMotivoAnticipoLista" rows="2" class="form-control form-control-sm" placeholder="Ej. cliente frecuente, pago en dos partes..."></textarea>
+                        </div>
+                        @if (!User.IsInRole("Encargado"))
+                        {
+                            <div class="row g-1 mb-1">
+                                <div class="col-6">
+                                    <input asp-for="EncargadoUsuario" class="form-control form-control-sm" placeholder="Usuario Encargado" />
+                                </div>
+                                <div class="col-6">
+                                    <input asp-for="EncargadoContrasena" type="password" class="form-control form-control-sm" placeholder="Contraseña" />
+                                </div>
+                            </div>
+                            <input asp-for="IdAutorizacionAprobada" type="number" class="form-control form-control-sm" placeholder="O folio de autorización aprobada" />
+                            <small class="text-muted">Si la aprobación es reciente, el sistema la encuentra solo y el folio no hace falta.</small>
+                        }
+                    </div>
                     <p class="mb-0 mt-2">Saldo restante del pedido: <strong id="lblSaldoRestanteLista">$0.00</strong></p>
                 </div>
                 <div class="modal-footer">
@@ -253,6 +273,19 @@
             const anticipo = parseFloat(document.getElementById('inpAnticipoLista').value) || 0;
             const saldoEl = document.getElementById('lblSaldoRestanteLista');
             if (saldoEl) saldoEl.textContent = '$' + Math.max(totalCotLista - anticipo, 0).toFixed(2);
+            // Anticipo menor al mínimo: mostrar la sección de autorización.
+            const minAnt = Math.round((totalCotLista * (pctMinLista / 100)) * 100) / 100;
+            const sec = document.getElementById('secAnticipoMenorLista');
+            const txtMotivo = document.getElementById('txtMotivoAnticipoLista');
+            if (sec) {
+                const bajoMin = anticipo < minAnt;
+                sec.classList.toggle('d-none', !bajoMin);
+                if (txtMotivo) {
+                    if (bajoMin) txtMotivo.setAttribute('required', 'required');
+                    else txtMotivo.removeAttribute('required');
+                }
+            }
         }
+        document.getElementById('inpAnticipoLista').addEventListener('input', actualizarSaldoAnticipoLista);
     </script>
 }

@@ -24,10 +24,7 @@ public class DevolucionesModel : PageModel
         _authService = authService;
     }
 
-    public List<Venta> VentasRecientes { get; set; } = new();
     public List<Devolucion> DevolucionesHistorial { get; set; } = new();
-
-    [BindProperty(SupportsGet = true)] public int? FolioBuscar { get; set; }
 
     // Filtros del historial, copiados de Empleados: se ligan por GET y se aplican
     // en el servidor al enviar el formulario (Buscar / Aplicar Filtros).
@@ -38,9 +35,16 @@ public class DevolucionesModel : PageModel
     [BindProperty(SupportsGet = true)]
     public string? FiltroFormaPagoDevolucion { get; set; }
 
+    // Filtro nuevo: si la devolución fue de una venta o de un pedido
+    // (cancelación con devolución del anticipo: la venta del anticipo
+    // trae IdPedido).
+    [BindProperty(SupportsGet = true)]
+    public string? FiltroOrigen { get; set; }
+
     public bool HayFiltrosActivos =>
         !string.IsNullOrWhiteSpace(BuscarDevolucion) ||
-        (!string.IsNullOrWhiteSpace(FiltroFormaPagoDevolucion) && FiltroFormaPagoDevolucion != "todas");
+        (!string.IsNullOrWhiteSpace(FiltroFormaPagoDevolucion) && FiltroFormaPagoDevolucion != "todas") ||
+        (!string.IsNullOrWhiteSpace(FiltroOrigen) && FiltroOrigen != "todos");
 
     [BindProperty] public int FolioVenta { get; set; }
     [BindProperty] public string TipoOperacion { get; set; } = "CancelacionTotal";
@@ -87,21 +91,6 @@ public class DevolucionesModel : PageModel
                 .FirstOrDefaultAsync(c => c.Estado == "Abierta");
         }
 
-        var query = _context.Venta
-            .AsNoTracking()
-            .Include(v => v.IdClienteNavigation)
-            .Include(v => v.DetallesVenta)
-                .ThenInclude(d => d.IdProductoNavigation)
-            .AsQueryable();
-
-        if (FolioBuscar.HasValue && FolioBuscar.Value > 0)
-            query = query.Where(v => v.FolioVenta == FolioBuscar.Value);
-
-        VentasRecientes = await query
-            .OrderByDescending(v => v.FolioVenta)
-            .Take(40)
-            .ToListAsync();
-
         var historialQuery = _context.Devoluciones
             .AsNoTracking()
             .Include(d => d.IdEmpleadoNavigation)
@@ -118,11 +107,19 @@ public class DevolucionesModel : PageModel
                 (esFolio && d.FolioVenta == folio) ||
                 d.Motivo.Contains(texto) ||
                 d.IdEmpleadoNavigation.Nombre.Contains(texto) ||
+                d.IdEncargadoAutorizaNavigation.Nombre.Contains(texto) ||
                 d.FolioVentaNavigation.IdProductoNavigation.Nombre.Contains(texto));
         }
         if (!string.IsNullOrWhiteSpace(FiltroFormaPagoDevolucion) && FiltroFormaPagoDevolucion != "todas")
         {
             historialQuery = historialQuery.Where(d => d.FormaPagoDevolucion == FiltroFormaPagoDevolucion);
+        }
+        if (!string.IsNullOrWhiteSpace(FiltroOrigen) && FiltroOrigen != "todos")
+        {
+            if (FiltroOrigen == "pedido")
+                historialQuery = historialQuery.Where(d => d.FolioVentaNavigation.IdPedido != null);
+            else if (FiltroOrigen == "venta")
+                historialQuery = historialQuery.Where(d => d.FolioVentaNavigation.IdPedido == null);
         }
 
         DevolucionesHistorial = await historialQuery
@@ -199,20 +196,6 @@ public class DevolucionesModel : PageModel
         if (!TryObtenerIdEmpleado(out int empleadoId))
             return RedirectToPage("/login");
 
-        // Si esta devolución ya fue aprobada, el motivo está guardado en la
-        // autorización: no se vuelve a pedir. Si no hay aprobada vigente,
-        // el motivo es obligatorio (queda en la solicitud nueva).
-        var authAprobada = await _authService.BuscarAprobadaVigenteAsync(
-            empleadoId, $"Devolución / {TipoOperacion}", FolioVenta.ToString());
-        string motivoFinal = !string.IsNullOrWhiteSpace(Motivo)
-            ? Motivo.Trim()
-            : authAprobada?.Motivo?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(motivoFinal))
-        {
-            TempData["ErrorMessage"] = "Debes especificar el motivo de la devolución o cancelación.";
-            return RedirectToPage();
-        }
-
         var venta = await _context.Venta
             .Include(v => v.DetallesVenta)
                 .ThenInclude(d => d.IdProductoNavigation)
@@ -238,9 +221,29 @@ public class DevolucionesModel : PageModel
             return RedirectToPage();
         }
 
+        // Una devolución de $0 no se puede registrar.
         if (MontoReembolsado <= 0m || MontoReembolsado > venta.Total)
         {
             TempData["ErrorMessage"] = $"El monto a reembolsar debe estar entre $0.01 y ${venta.Total:0.00}.";
+            return RedirectToPage();
+        }
+
+        // El tipo de operación lo define el monto: total de la venta =
+        // cancelación total; menor = devolución parcial. Nunca se confía
+        // en lo que trae el formulario.
+        TipoOperacion = MontoReembolsado >= venta.Total ? "CancelacionTotal" : "DevolucionParcial";
+
+        // Si esta devolución ya fue aprobada, el motivo está guardado en la
+        // autorización: no se vuelve a pedir. Si no hay aprobada vigente,
+        // el motivo es obligatorio (queda en la solicitud nueva).
+        var authAprobada = await _authService.BuscarAprobadaVigenteAsync(
+            empleadoId, $"Devolución / {TipoOperacion}", FolioVenta.ToString());
+        string motivoFinal = !string.IsNullOrWhiteSpace(Motivo)
+            ? Motivo.Trim()
+            : authAprobada?.Motivo?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(motivoFinal))
+        {
+            TempData["ErrorMessage"] = "Debes especificar el motivo de la devolución o cancelación.";
             return RedirectToPage();
         }
 

@@ -86,7 +86,7 @@
                                             </div>
                                             @if (!string.IsNullOrWhiteSpace(pedido.IdCotizacionNavigation?.DetalleCotizacion))
                                             {
-                                                <div class="text-muted small mt-1"><strong>Especificación:</strong> @pedido.IdCotizacionNavigation.DetalleCotizacion</div>
+                                                <div class="text-muted small mt-1"><strong>Especificación:</strong> @Proyecto.Services.CotizacionDetalleHelper.Formatear(pedido.IdCotizacionNavigation.DetalleCotizacion, pedido.IdCotizacionNavigation.BonificacionExamen)</div>
                                             }
                                         }
                                         else

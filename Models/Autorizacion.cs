@@ -11,6 +11,9 @@ public partial class Autorizacion
     public string? FolioReferencia { get; set; }
     public string Motivo { get; set; } = null!;
     public string? Detalle { get; set; }
+    // Monto que el Encargado decidió devolver (solo para cancelación de
+    // pedido con anticipo). NULL = no aplica / aún sin decidir.
+    public decimal? MontoADevolver { get; set; }
     public string Estado { get; set; } = null!;
     public bool Usada { get; set; }
     public DateTime FechaSolicitud { get; set; }

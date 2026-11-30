@@ -44,6 +44,11 @@ public class TableroPedidosModel : PageModel
     [BindProperty] public string? EncargadoContrasena { get; set; }
     [BindProperty] public int? IdAutorizacionAprobada { get; set; }
 
+    // Monto del anticipo a devolver al cancelar. Si eres vendedor es solo
+    // tu propuesta (el Encargado decide el monto final al aprobar); si
+    // eres Encargado, es el monto que se devolverá.
+    [BindProperty] public decimal? MontoDevolver { get; set; }
+
     public async Task OnGetAsync()
     {
         var query = _context.Pedidos
@@ -207,16 +212,58 @@ public class TableroPedidosModel : PageModel
             return RedirectToPage();
         }
 
+        // El Encargado decide cuánto del anticipo se devuelve (con razón).
+        // - Si hay una autorización aprobada, el monto es el que fijó el
+        //   Encargado al aprobar (está guardado en la autorización).
+        // - Si cancela el Encargado directamente (o con su clave en sitio),
+        //   el monto es el del formulario.
+        var ventaAnticipo = await _context.Venta
+            .FirstOrDefaultAsync(v => v.IdPedido == pedido.FolioPedido && v.Estado == "Activa");
+        decimal anticipoPagado = ventaAnticipo?.Total ?? pedido.AnticipoTotal ?? 0m;
+        decimal montoDevolver = authAprobada != null
+            ? (authAprobada.MontoADevolver ?? 0m)
+            : (MontoDevolver ?? 0m);
+        if (montoDevolver < 0m || montoDevolver > anticipoPagado)
+        {
+            TempData["ErrorMessage"] = $"El monto a devolver debe estar entre $0.00 y ${anticipoPagado:0.00} (anticipo pagado).";
+            return RedirectToPage();
+        }
+        if (montoDevolver > 0m && ventaAnticipo == null)
+        {
+            TempData["ErrorMessage"] = "No se encontró la venta del anticipo para devolver el monto indicado.";
+            return RedirectToPage();
+        }
+
+        // Si el anticipo se cobró en efectivo y su venta es de otro turno,
+        // el efectivo sale de caja hoy: hace falta un turno abierto. Si la
+        // venta es del turno abierto, el neto por folio ya lo descuenta.
+        CajaTurno? cajaAbierta = null;
+        bool salidaEfectivoHoy = false;
+        if (montoDevolver > 0m && ventaAnticipo != null && ventaAnticipo.FormaPago == "Efectivo")
+        {
+            cajaAbierta = await _context.CajaTurno.FirstOrDefaultAsync(c => c.Estado == "Abierta");
+            int? idTurnoVenta = ventaAnticipo.IdCajaTurno;
+            bool mismoTurno = idTurnoVenta.HasValue && cajaAbierta != null
+                && idTurnoVenta.Value == cajaAbierta.IdCajaTurno;
+            if (cajaAbierta == null && !mismoTurno)
+            {
+                TempData["ErrorMessage"] = "No hay un turno de caja abierto para devolver el anticipo en efectivo. Abre la caja primero.";
+                return RedirectToPage();
+            }
+            salidaEfectivoHoy = !mismoTurno;
+        }
+
         var resAuth = await _authService.ValidarOConsumirAutorizacionAsync(
             idEmpleadoSolicita: empleadoId,
             esEncargadoActual: User.IsInRole("Encargado"),
             tipoAccion: "Cancelación de Pedido",
             folioReferencia: pedido.FolioPedido.ToString(),
             motivo: motivoFinal,
-            detalle: $"Cancelación Pedido #{pedido.FolioPedido} (Anticipo pagado: ${pedido.AnticipoTotal:0.00})",
+            detalle: $"Cancelación Pedido #{pedido.FolioPedido} (Anticipo pagado: ${anticipoPagado:0.00})" + (authAprobada == null && MontoDevolver.HasValue ? $" El vendedor propone devolver: ${MontoDevolver ?? 0m:0.00}." : ""),
             usuarioEncargado: EncargadoUsuario,
             contrasenaEncargado: EncargadoContrasena,
-            idAutorizacionPrevia: IdAutorizacionAprobada);
+            idAutorizacionPrevia: IdAutorizacionAprobada,
+            montoADevolver: montoDevolver);
 
         if (!resAuth.Autorizado)
         {
@@ -240,6 +287,47 @@ public class TableroPedidosModel : PageModel
             catch { }
         }
 
+        // Devolver el anticipo según lo decidido por el Encargado.
+        if (montoDevolver > 0m && ventaAnticipo != null)
+        {
+            _context.Devoluciones.Add(new Devolucion
+            {
+                FolioVenta = ventaAnticipo.FolioVenta,
+                IdEmpleado = empleadoId,
+                IdEncargadoAutoriza = resAuth.IdEncargadoAutoriza,
+                Motivo = motivoFinal,
+                FormaPagoDevolucion = ventaAnticipo.FormaPago,
+                Monto = decimal.Round(montoDevolver, 2),
+                CantidadDevuelta = 1,
+                Estado = "Completada",
+                IdAutorizacion = resAuth.IdAutorizacionUsada,
+                Fecha = DateTime.Now
+            });
+
+            // Si se devuelve todo el anticipo, su venta queda cancelada.
+            if (montoDevolver >= anticipoPagado)
+            {
+                ventaAnticipo.Estado = "Cancelada";
+                ventaAnticipo.MotivoCancelacion = motivoFinal;
+                ventaAnticipo.FechaCancelacion = DateTime.Now;
+            }
+
+            // Efectivo de otro turno: el dinero sale de caja hoy (si fuera
+            // del mismo turno, el neto por folio ya lo descuenta y no se
+            // registra la salida para no restarlo dos veces).
+            if (salidaEfectivoHoy && cajaAbierta != null)
+            {
+                _context.MovimientoCaja.Add(new MovimientoCaja
+                {
+                    IdCajaTurno = cajaAbierta.IdCajaTurno,
+                    Tipo = "Salida",
+                    Monto = decimal.Round(montoDevolver, 2),
+                    Motivo = $"Reembolso anticipo Pedido #{pedido.FolioPedido}",
+                    Fecha = DateTime.Now
+                });
+            }
+        }
+
         pedido.Estado = "Cancelado";
 
         _context.HistorialPedido.Add(new HistorialPedido
@@ -248,7 +336,7 @@ public class TableroPedidosModel : PageModel
             IdEmpleado = empleadoId,
             Estado = "Cancelado",
             FechaCambio = DateTime.Now,
-            Comentario = $"Cancelado. Motivo: {motivoFinal}"
+            Comentario = $"Cancelado. Motivo: {motivoFinal} Devolución anticipo: ${montoDevolver:0.00}."
         });
 
         _authService.RegistrarBitacoraSinGuardar(
@@ -256,11 +344,11 @@ public class TableroPedidosModel : PageModel
             idEncargado: resAuth.IdEncargadoAutoriza ?? empleadoId,
             tipoAccion: "Cancelación de Pedido",
             folioReferencia: pedido.FolioPedido.ToString(),
-            cambioRealizado: $"Pedido #{pedido.FolioPedido} cancelado.",
+            cambioRealizado: $"Pedido #{pedido.FolioPedido} cancelado. Anticipo devuelto: ${montoDevolver:0.00}.",
             motivo: motivoFinal);
 
         await _context.SaveChangesAsync();
-        TempData["SuccessMessage"] = $"Pedido #{pedido.FolioPedido} cancelado correctamente.";
+        TempData["SuccessMessage"] = $"Pedido #{pedido.FolioPedido} cancelado correctamente." + (montoDevolver > 0m ? $" Anticipo devuelto: ${montoDevolver:0.00}." : " No se devolvió anticipo.");
         return RedirectToPage();
     }
 

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
+using Proyecto.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,10 +17,12 @@ namespace Proyecto.Pages;
 public class ListaCotizacionesModel : PageModel
 {
     private readonly MiApplicationDbContext _context;
+    private readonly AutorizacionService _authService;
 
-    public ListaCotizacionesModel(MiApplicationDbContext context)
+    public ListaCotizacionesModel(MiApplicationDbContext context, AutorizacionService authService)
     {
         _context = context;
+        _authService = authService;
     }
 
     public List<Cotizacion> CotizacionesList { get; set; } = new();
@@ -42,6 +45,12 @@ public class ListaCotizacionesModel : PageModel
     [BindProperty] public decimal AnticipoMonto { get; set; }
     [BindProperty] public string FormaPagoAnticipo { get; set; } = "Efectivo";
 
+    // Anticipo menor al mínimo: razón obligatoria + autorización del Encargado.
+    [BindProperty] public string? MotivoAnticipoMenor { get; set; }
+    [BindProperty] public string? EncargadoUsuario { get; set; }
+    [BindProperty] public string? EncargadoContrasena { get; set; }
+    [BindProperty] public int? IdAutorizacionAprobada { get; set; }
+
     public async Task OnGetAsync()
     {
         // L1 (restaurado del original): alternancia del criterio al hacer clic.
@@ -53,7 +62,7 @@ public class ListaCotizacionesModel : PageModel
 
         LaboratoriosActivos = await _context.Laboratorios.AsNoTracking().Where(l => l.Activo).OrderBy(l => l.Nombre).ToListAsync();
         var param = await _context.ParametroNegocios.AsNoTracking().FirstOrDefaultAsync();
-        PorcentajeAnticipoMinimo = param?.AnticipoMinimo ?? 50;
+        PorcentajeAnticipoMinimo = param?.AnticipoMinimo ?? 20;
 
         var query = _context.Cotizaciones
             .AsNoTracking()
@@ -128,13 +137,44 @@ public class ListaCotizacionesModel : PageModel
         }
 
         var param = await _context.ParametroNegocios.AsNoTracking().FirstOrDefaultAsync();
-        int pctMin = param?.AnticipoMinimo ?? 50;
+        int pctMin = param?.AnticipoMinimo ?? 20;
         decimal minRequerido = decimal.Round(cot.TotalCalculado * (pctMin / 100m), 2);
 
-        if (AnticipoMonto < minRequerido || AnticipoMonto > cot.TotalCalculado)
+        if (AnticipoMonto > cot.TotalCalculado)
         {
-            TempData["ErrorMessage"] = $"El anticipo debe ser mínimo ${minRequerido:0.00} y máximo ${cot.TotalCalculado:0.00}.";
+            TempData["ErrorMessage"] = $"El anticipo no puede ser mayor al total de la cotización (${cot.TotalCalculado:0.00}).";
             return RedirectToPage();
+        }
+
+        // Anticipo mínimo (20% por defecto, parámetro del negocio): si el
+        // vendedor quiere registrar el pedido con menos, pide autorización
+        // al Encargado CON RAZÓN; el Encargado acepta o rechaza en
+        // Autorizaciones. El Encargado directo también debe dar la razón.
+        bool anticipoBajoMinimo = AnticipoMonto < minRequerido;
+        if (anticipoBajoMinimo)
+        {
+            if (string.IsNullOrWhiteSpace(MotivoAnticipoMenor))
+            {
+                TempData["ErrorMessage"] = $"El anticipo mínimo es del {pctMin}% (${minRequerido:0.00}). Para registrarlo con menos, escribe la razón y pide autorización al encargado.";
+                return RedirectToPage();
+            }
+
+            var resAuthAnticipo = await _authService.ValidarOConsumirAutorizacionAsync(
+                idEmpleadoSolicita: empleadoId,
+                esEncargadoActual: User.IsInRole("Encargado"),
+                tipoAccion: "AnticipoMenorMinimo",
+                folioReferencia: $"COT-{cot.IdCotizacion}",
+                motivo: MotivoAnticipoMenor.Trim(),
+                detalle: $"Anticipo ${AnticipoMonto:0.00} menor al mínimo {pctMin}% (${minRequerido:0.00}) de ${cot.TotalCalculado:0.00}.",
+                usuarioEncargado: EncargadoUsuario,
+                contrasenaEncargado: EncargadoContrasena,
+                idAutorizacionPrevia: IdAutorizacionAprobada);
+
+            if (!resAuthAnticipo.Autorizado)
+            {
+                TempData["ErrorMessage"] = resAuthAnticipo.Mensaje;
+                return RedirectToPage();
+            }
         }
 
         // C3: productos del apartado (arreglo Lineas del DetalleCotizacion;
@@ -247,7 +287,7 @@ public class ListaCotizacionesModel : PageModel
                 IdEmpleado = empleadoId,
                 Estado = "En laboratorio",
                 FechaCambio = DateTime.Now,
-                Comentario = $"Convertido desde Cotización #{cot.IdCotizacion}. Anticipo: ${AnticipoMonto:0.00}."
+                Comentario = $"Convertido desde Cotización #{cot.IdCotizacion}. Anticipo: ${AnticipoMonto:0.00}." + (anticipoBajoMinimo ? $" (menor al mínimo {pctMin}%, autorizado por el encargado.)" : "")
             });
 
             if (AnticipoMonto > 0m)

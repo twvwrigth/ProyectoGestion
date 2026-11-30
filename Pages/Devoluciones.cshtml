@@ -49,78 +49,13 @@
 
     <p class="text-muted">Una devolución regresa el dinero al cliente y el producto al inventario. La cancelación total marca la venta como <strong>Cancelada</strong>; la devolución parcial reembolsa el monto indicado. Exige autorización del encargado y queda en la bitácora.</p>
 
-    <div class="card shadow-sm mb-4">
-        <div class="card-header bg-transparent border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <h6 class="mb-0 fw-bold">Ventas recientes (clic para seleccionar)</h6>
-            @* Búsqueda por folio, estilo de Empleados: se aplica al enviar el formulario. *@
-            <form method="get" class="d-flex align-items-center gap-2 mb-0">
-                <div class="input-group input-group-sm shadow-sm border rounded-pill bg-white overflow-hidden" style="width: 260px;">
-                    <span class="input-group-text bg-transparent border-0 ps-3 pe-1 text-muted">
-                        <i class="bi bi-search"></i>
-                    </span>
-                    <input type="number" asp-for="FolioBuscar" class="form-control border-0 bg-transparent shadow-none px-1" placeholder="Buscar folio..." min="1" />
-                    @if (Model.FolioBuscar.HasValue)
-                    {
-                        <a asp-page="/Devoluciones" class="btn btn-link text-muted pe-2 ps-1 text-decoration-none d-flex align-items-center" title="Limpiar búsqueda">
-                            <i class="bi bi-x-circle-fill"></i>
-                        </a>
-                    }
-                    <button type="submit" class="btn btn-primary px-3 rounded-pill my-1 me-1">Buscar</button>
-                </div>
-            </form>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th class="ps-3">Folio</th>
-                        <th>Fecha</th>
-                        <th>Cliente</th>
-                        <th class="text-end">Total</th>
-                        <th>Estado</th>
-                        <th class="text-end pe-3">Acción</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var v in Model.VentasRecientes)
-                    {
-                        <tr>
-                            <td class="ps-3 fw-bold">#@v.FolioVenta</td>
-                            <td class="small text-muted">@v.Fecha.ToString("dd/MM/yyyy")</td>
-                            <td class="small">@v.IdClienteNavigation.Nombre</td>
-                            <td class="text-end fw-bold">$@v.Total.ToString("0.00")</td>
-                            <td>
-                                <span class="badge @(v.Estado == "Activa" ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">
-                                    @v.Estado
-                                </span>
-                            </td>
-                            <td class="text-end pe-3">
-                                @if (v.Estado == "Activa" && Model.PuedeDevolver)
-                                {
-                                    <button type="button" class="btn btn-sm btn-outline-danger py-0"
-                                            onclick="seleccionarVentaDev(@v.FolioVenta, @v.Total.ToString(System.Globalization.CultureInfo.InvariantCulture))">
-                                        Seleccionar
-                                    </button>
-                                }
-                            </td>
-                        </tr>
-                    }
-                    @if (!Model.VentasRecientes.Any())
-                    {
-                        <tr><td colspan="6" class="text-center text-muted py-4">@(Model.FolioBuscar.HasValue ? "No se encontró ninguna venta con ese folio." : "No hay ventas registradas.")</td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
-
     <div class="card shadow-sm">
         <div class="card-header bg-transparent border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h6 class="mb-0 fw-bold">Devoluciones registradas</h6>
             @* Búsqueda y filtros, copiados de Empleados: se aplican al
                enviar el formulario (Buscar / Aplicar Filtros). *@
             <form method="get" class="d-flex align-items-center gap-2 mb-0">
-                <div class="input-group input-group-sm shadow-sm border rounded-pill bg-white overflow-hidden" style="width: 280px;">
+                <div class="input-group input-group-sm shadow-sm border rounded-pill bg-white overflow-hidden" style="width: 460px; max-width: 100%;">
                     <span class="input-group-text bg-transparent border-0 ps-3 pe-1 text-muted">
                         <i class="bi bi-search"></i>
                     </span>
@@ -138,7 +73,7 @@
                             type="button" id="dropdownFiltrosDevoluciones"
                             data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                         <i class="bi bi-funnel-fill"></i> Filtros
-                        @if (!string.IsNullOrWhiteSpace(Model.FiltroFormaPagoDevolucion) && Model.FiltroFormaPagoDevolucion != "todas")
+                        @if ((!string.IsNullOrWhiteSpace(Model.FiltroFormaPagoDevolucion) && Model.FiltroFormaPagoDevolucion != "todas") || (!string.IsNullOrWhiteSpace(Model.FiltroOrigen) && Model.FiltroOrigen != "todos"))
                         {
                             <span class="badge bg-primary rounded-pill me-1">●</span>
                         }
@@ -151,7 +86,14 @@
                                 <option value="todas">-- Todas --</option>
                                 <option value="Efectivo">Efectivo</option>
                                 <option value="Transferencia">Transferencia</option>
-                                <option value="NotaCredito">Nota de Crédito / Cambio</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold mb-1">Origen</label>
+                            <select asp-for="FiltroOrigen" class="form-select form-select-sm">
+                                <option value="todos">-- Todos --</option>
+                                <option value="venta">Venta</option>
+                                <option value="pedido">Pedido</option>
                             </select>
                         </div>
                         <div class="d-flex gap-2 pt-2">
@@ -169,6 +111,7 @@
                         <th>#</th>
                         <th>Fecha</th>
                         <th>Folio venta</th>
+                        <th>Origen</th>
                         <th>Producto</th>
                         <th>Operación</th>
                         <th class="text-center">Cant.</th>
@@ -185,6 +128,7 @@
                             <td class="fw-bold">@d.IdDevolucion</td>
                             <td>@d.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
                             <td>VTA-@d.FolioVenta</td>
+                            <td><span class="badge @(d.FolioVentaNavigation?.IdPedido != null ? "bg-warning-subtle text-warning" : "bg-info-subtle text-info")">@(d.FolioVentaNavigation?.IdPedido != null ? "Pedido" : "Venta")</span></td>
                             <td class="small">@(d.FolioVentaNavigation?.IdProductoNavigation?.Nombre ?? "-")</td>
                             <td class="small">@(d.FolioVentaNavigation?.Estado == "Cancelada" ? "Cancelación Total" : "Devolución Parcial") (@d.FormaPagoDevolucion)</td>
                             <td class="text-center">@d.CantidadDevuelta</td>
@@ -196,7 +140,7 @@
                     }
                     @if (!Model.DevolucionesHistorial.Any())
                     {
-                        <tr><td colspan="10" class="text-center text-muted py-4">@(Model.HayFiltrosActivos ? "No hay devoluciones que coincidan con los filtros." : "No hay devoluciones registradas.")</td></tr>
+                        <tr><td colspan="11" class="text-center text-muted py-4">@(Model.HayFiltrosActivos ? "No hay devoluciones que coincidan con los filtros." : "No hay devoluciones registradas.")</td></tr>
                     }
                 </tbody>
             </table>
@@ -226,7 +170,7 @@
                         </div>
                         <div class="col-md-6">
                             <label asp-for="MontoReembolsado" class="form-label fw-semibold">Monto a reembolsar ($) *</label>
-                            <input asp-for="MontoReembolsado" id="inpMontoReembolso" type="number" step="0.01" min="0" class="form-control" required placeholder="0.00" />
+                            <input asp-for="MontoReembolsado" id="inpMontoReembolso" type="number" step="0.01" min="0.01" class="form-control" required placeholder="0.00" />
                             <small class="text-muted">Se sugiere la suma de lo seleccionado; puedes cambiarlo.</small>
                         </div>
                     </div>
@@ -253,19 +197,16 @@
                     <div id="ventaErrorDev" class="alert alert-danger py-2" style="display:none;"></div>
                     <div class="row g-2 mb-3">
                         <div class="col-md-6">
-                            <label asp-for="TipoOperacion" class="form-label fw-semibold">Tipo de operación *</label>
-                            <select asp-for="TipoOperacion" class="form-select">
-                                <option value="CancelacionTotal">Cancelación Total de Venta</option>
-                                <option value="DevolucionParcial">Devolución Parcial</option>
-                                <option value="CambioProducto">Cambio de Producto</option>
-                            </select>
+                            <label class="form-label fw-semibold">Tipo de operación *</label>
+                            <input type="text" class="form-control" id="lblTipoOperacionDev" value="—" readonly />
+                            <input type="hidden" asp-for="TipoOperacion" id="inpTipoOperacionDev" />
+                            <small class="text-muted">Se define solo por el monto: total de la venta = cancelación total; menor = devolución parcial.</small>
                         </div>
                         <div class="col-md-6">
                             <label asp-for="MetodoReembolso" class="form-label fw-semibold">Método de reembolso *</label>
                             <select asp-for="MetodoReembolso" class="form-select">
                                 <option value="Efectivo">Efectivo</option>
                                 <option value="Transferencia">Transferencia</option>
-                                <option value="NotaCredito">Nota de Crédito / Cambio</option>
                             </select>
                         </div>
                     </div>
@@ -307,12 +248,28 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
-        function seleccionarVentaDev(folio, total) {
-            document.getElementById('inpFolioVenta').value = folio;
-            document.getElementById('inpMontoReembolso').value = total.toFixed(2);
-            var modal = new bootstrap.Modal(document.getElementById('modalNuevaDevolucion'));
-            modal.show();
-            buscarVentaDevolucion();
+        // Total de la venta buscada por folio: el tipo de operación se
+        // define solo por el monto (total = cancelación total; menor =
+        // devolución parcial). El servidor lo vuelve a derivar y no
+        // confía en lo que trae el formulario.
+        var totalVentaDev = 0;
+
+        function actualizarTipoOperacionDev() {
+            var montoInput = document.getElementById('inpMontoReembolso');
+            var lbl = document.getElementById('lblTipoOperacionDev');
+            var hidden = document.getElementById('inpTipoOperacionDev');
+            if (!montoInput || !lbl || !hidden) return;
+            var monto = parseFloat(montoInput.value || '0') || 0;
+            if (totalVentaDev > 0 && monto >= totalVentaDev) {
+                lbl.value = 'Cancelación Total de Venta';
+                hidden.value = 'CancelacionTotal';
+            } else if (totalVentaDev > 0 && monto > 0) {
+                lbl.value = 'Devolución Parcial';
+                hidden.value = 'DevolucionParcial';
+            } else {
+                lbl.value = '—';
+                hidden.value = '';
+            }
         }
 
         // D1: busca la venta por folio y pinta sus líneas para devolver por
@@ -338,6 +295,7 @@
                         return;
                     }
                     const v = data.venta;
+                    totalVentaDev = Number(v.total) || 0;
                     resumen.innerHTML = '<strong>Venta #' + v.folioVenta + '</strong> — ' + v.cliente + ' — ' + v.fecha + ' — ' + v.formaPago + ' — Total: <strong>$' + Number(v.total).toFixed(2) + '</strong>';
                     v.lineas.forEach(function (l, i) {
                         const tr = document.createElement('tr');
@@ -385,6 +343,22 @@
                 }
             });
             if (total > 0) montoInput.value = total.toFixed(2);
+            actualizarTipoOperacionDev();
         }
+
+        // No se puede registrar una devolución de $0: el navegador lo
+        // bloquea por min="0.01" y el envío lo vuelve a validar.
+        var montoInputDev = document.getElementById('inpMontoReembolso');
+        if (montoInputDev) montoInputDev.addEventListener('input', actualizarTipoOperacionDev);
+        var formDev = document.querySelector('#modalNuevaDevolucion form');
+        if (formDev) formDev.addEventListener('submit', function (e) {
+            var monto = parseFloat(document.getElementById('inpMontoReembolso').value || '0') || 0;
+            if (monto <= 0) {
+                e.preventDefault();
+                var errorBox = document.getElementById('ventaErrorDev');
+                errorBox.textContent = 'El monto a reembolsar debe ser mayor a $0.00.';
+                errorBox.style.display = 'block';
+            }
+        });
     </script>
 }

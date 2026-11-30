@@ -168,7 +168,7 @@
                 <!-- Sección 4: Apartado de Productos Seleccionados -->
                 <div class="card mb-4 border-dark">
                     <div class="card-header bg-dark text-white fw-bold">
-                        Apartado / Productos a Cobrar
+                        Apartado / Productos
                     </div>
                     <div class="card-body">
                         <div class="table-responsive">
@@ -254,7 +254,7 @@
                             <small class="text-muted">* Una cotización guardada tiene una vigencia exacta de <strong><span id="lblDiasVigencia">15</span> días</strong>.</small>
                         </div>
                         <div class="text-end">
-                            <span class="text-uppercase fw-bold text-secondary">Total a Cobrar:</span>
+                            <span class="text-uppercase fw-bold text-secondary">Total de la Cotización:</span>
                             <h3 class="text-primary fw-bold mb-0" id="lblTotal">$0.00</h3>
                         </div>
                     </div>
@@ -262,7 +262,7 @@
 
                 <div class="mt-4 text-end">
                     <button type="submit" class="btn btn-primary px-5 py-2 fw-bold" onclick="document.getElementById('inpConvertirPedido').value='false'">
-                        <i class="bi bi-save me-1"></i> Guardar y Cobrar Cotización
+                        <i class="bi bi-save me-1"></i> Guardar Cotización
                     </button>
                     <button type="button" class="btn btn-success px-5 py-2 fw-bold ms-2" data-bs-toggle="modal" data-bs-target="#modalConvertirPedido" onclick="prepararModalPedido()">
                         Guardar y Convertir a Pedido
@@ -311,13 +311,13 @@
 
             const total = document.getElementById('lblTotal').innerText;
             Swal.fire({
-                title: '¿Confirmar cobro y cotización?',
+                title: '¿Guardar cotización?',
                 text: `El monto total del apartado es de ${total}. ¿Desea registrar esta cotización?`,
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonColor: '#0d6efd',
                 cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Sí, cobrar y guardar',
+                confirmButtonText: 'Sí, guardar',
                 cancelButtonText: 'Cancelar'
             }).then((result) => {
                 if (result.isConfirmed) {
@@ -691,12 +691,31 @@
             const selCli = document.getElementById('clienteSelect');
             const tel = selCli.options[selCli.selectedIndex]?.getAttribute('data-tel') || '';
             document.getElementById('inpTelPedidoModal').value = tel;
+            actualizarSecAnticipoMenorModal();
+        }
+
+        // Anticipo menor al mínimo: mostrar la sección de autorización.
+        function actualizarSecAnticipoMenorModal() {
+            const calc = calcularTotalNumerico();
+            const minAnt = Math.round((calc.total * (pctAnticipoMin / 100)) * 100) / 100;
+            const anticipo = parseFloat(document.getElementById('inpAnticipoModal').value) || 0;
+            const sec = document.getElementById('secAnticipoMenorModal');
+            const txtMotivo = document.getElementById('txtMotivoAnticipoModal');
+            if (sec) {
+                const bajoMin = anticipo < minAnt;
+                sec.classList.toggle('d-none', !bajoMin);
+                if (txtMotivo) {
+                    if (bajoMin) txtMotivo.setAttribute('required', 'required');
+                    else txtMotivo.removeAttribute('required');
+                }
+            }
         }
 
         document.addEventListener('DOMContentLoaded', function () {
             filtrarRecetasCliente();
             toggleAuthCot();
             actualizarNotaVigencia();
+            document.getElementById('inpAnticipoModal').addEventListener('input', actualizarSecAnticipoMenorModal);
         });
     </script>
 }

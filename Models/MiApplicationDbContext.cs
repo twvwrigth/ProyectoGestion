@@ -1,4 +1,4 @@
-﻿using System;
+﻿﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using Pomelo.EntityFrameworkCore.MySql.Scaffolding.Internal;
@@ -955,6 +955,7 @@ public partial class MiApplicationDbContext : DbContext
             entity.Property(e => e.Estado).HasMaxLength(20).HasDefaultValueSql("'Pendiente'").HasColumnName("estado");
             entity.Property(e => e.Motivo).HasMaxLength(255).HasColumnName("motivo");
             entity.Property(e => e.Detalle).HasMaxLength(255).HasColumnName("detalle");
+            entity.Property(e => e.MontoADevolver).HasColumnType("decimal(10,2)").HasColumnName("montoADevolver");
             entity.Property(e => e.Usada).HasDefaultValueSql("'0'").HasColumnName("usada");
 
             entity.HasOne(d => d.IdEmpleadoSolicitaNavigation).WithMany()

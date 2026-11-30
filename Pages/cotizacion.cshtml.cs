@@ -67,6 +67,9 @@ public class cotizacionModel : PageModel
     [BindProperty] public decimal AnticipoMonto { get; set; }
     [BindProperty] public string FormaPagoAnticipo { get; set; } = "Efectivo";
 
+    // Anticipo menor al mínimo: razón obligatoria + autorización del Encargado.
+    [BindProperty] public string? MotivoAnticipoMenor { get; set; }
+
     public async Task OnGetAsync()
     {
         await CargarCatalogosAsync();
@@ -108,7 +111,7 @@ public class cotizacionModel : PageModel
         var param = await _context.ParametroNegocios.AsNoTracking().FirstOrDefaultAsync();
         PrecioExamenActual = param?.PrecioExamen ?? 250m;
         VigenciaBonificacionDias = param?.VigenciaBonificacion ?? 30;
-        PorcentajeAnticipoMinimo = param?.AnticipoMinimo ?? 50;
+        PorcentajeAnticipoMinimo = param?.AnticipoMinimo ?? 20;
     }
 
     // C1 (restaurado del original): todas las recetas del cliente, con
@@ -409,6 +412,58 @@ public class cotizacionModel : PageModel
             Notas = NotasAdicionales?.Trim()
         });
 
+        // Anticipo mínimo (20% por defecto): se valida ANTES de abrir la
+        // transacción, porque si falta autorización la solicitud pendiente
+        // debe guardarse (un Rollback la borraría). Si el vendedor quiere
+        // registrar el pedido con menos, pide autorización al Encargado
+        // CON RAZÓN; el Encargado acepta o rechaza en Autorizaciones.
+        // La cotización aún no existe (se crea en la transacción), así que
+        // la aprobación se ata al cliente, no al folio de cotización.
+        bool anticipoBajoMinimo = false;
+        if (ConvertirAPedido)
+        {
+            var cajaPrevia = await _context.CajaTurno.FirstOrDefaultAsync(c => c.Estado == "Abierta");
+            if (cajaPrevia == null)
+            {
+                TempData["ErrorMessage"] = "Para convertir la cotización a pedido debes tener un turno de caja abierto.";
+                return Page();
+            }
+
+            decimal anticipoMinReq = decimal.Round(totalCalculado * (PorcentajeAnticipoMinimo / 100m), 2);
+            if (AnticipoMonto > totalCalculado)
+            {
+                TempData["ErrorMessage"] = $"El anticipo no puede ser mayor al total de la cotización (${totalCalculado:0.00}).";
+                return Page();
+            }
+
+            anticipoBajoMinimo = AnticipoMonto < anticipoMinReq;
+            if (anticipoBajoMinimo)
+            {
+                if (string.IsNullOrWhiteSpace(MotivoAnticipoMenor))
+                {
+                    TempData["ErrorMessage"] = $"El anticipo mínimo es del {PorcentajeAnticipoMinimo}% (${anticipoMinReq:0.00}). Para registrarlo con menos, escribe la razón y pide autorización al encargado.";
+                    return Page();
+                }
+
+                var resAuthAnticipo = await _authService.ValidarOConsumirAutorizacionAsync(
+                    idEmpleadoSolicita: empleadoId,
+                    esEncargadoActual: User.IsInRole("Encargado"),
+                    tipoAccion: "AnticipoMenorMinimo",
+                    folioReferencia: $"Cliente-{ClienteId}",
+                    motivo: MotivoAnticipoMenor.Trim(),
+                    detalle: $"Anticipo ${AnticipoMonto:0.00} menor al mínimo {PorcentajeAnticipoMinimo}% (${anticipoMinReq:0.00}) de ${totalCalculado:0.00}.",
+                    usuarioEncargado: EncargadoUsuario,
+                    contrasenaEncargado: EncargadoContrasena,
+                    idAutorizacionPrevia: IdAutorizacionAprobada);
+
+                if (!resAuthAnticipo.Autorizado)
+                {
+                    TempData["ErrorMessage"] = resAuthAnticipo.Mensaje;
+                    return Page();
+                }
+            }
+        }
+
         using var tx = await _context.Database.BeginTransactionAsync();
         try
         {
@@ -421,7 +476,7 @@ public class cotizacionModel : PageModel
                 Receta = true,
                 BonificacionExamen = bonifExamen > 0m,
                 DetalleCotizacion = resumenJson,
-                Descuento = descuentoTotal,
+                Descuento = descManual,
                 TotalCalculado = totalCalculado,
                 FechaCotizo = hoy,
                 FechaExpiracion = hoy.AddDays(DiasValidez > 0 ? DiasValidez : 15)
@@ -465,13 +520,8 @@ public class cotizacionModel : PageModel
                 return Page();
             }
 
-            decimal anticipoMinRequerido = decimal.Round(totalCalculado * (PorcentajeAnticipoMinimo / 100m), 2);
-            if (AnticipoMonto < anticipoMinRequerido || AnticipoMonto > totalCalculado)
-            {
-                await tx.RollbackAsync();
-                TempData["ErrorMessage"] = $"El anticipo debe ser mínimo del {PorcentajeAnticipoMinimo}% (${anticipoMinRequerido:0.00}) y máximo ${totalCalculado:0.00}.";
-                return Page();
-            }
+            // El anticipo mínimo ya se validó (con su autorización) antes de
+            // abrir la transacción; aquí solo se usa el monto.
 
             // C3: descontar del stock cada producto del apartado (agrupado por
             // producto, no solo el primer armazón).
@@ -515,7 +565,7 @@ public class cotizacionModel : PageModel
                 IdEmpleado = empleadoId,
                 Estado = "En laboratorio",
                 FechaCambio = DateTime.Now,
-                Comentario = $"Pedido creado desde Cotización #{cot.IdCotizacion}. Anticipo: ${AnticipoMonto:0.00}. Saldo: ${saldoPendiente:0.00}."
+                Comentario = $"Pedido creado desde Cotización #{cot.IdCotizacion}. Anticipo: ${AnticipoMonto:0.00}. Saldo: ${saldoPendiente:0.00}." + (anticipoBajoMinimo ? $" (menor al mínimo {PorcentajeAnticipoMinimo}%, autorizado por el encargado.)" : "")
             });
 
             if (AnticipoMonto > 0m)

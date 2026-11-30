@@ -185,7 +185,8 @@ public class AutorizacionService
         string? detalle = null,
         string? usuarioEncargado = null,
         string? contrasenaEncargado = null,
-        int? idAutorizacionPrevia = null)
+        int? idAutorizacionPrevia = null,
+        decimal? montoADevolver = null)
     {
         // 1. El actor ya es Encargado: autorizado directo.
         if (esEncargadoActual)
@@ -252,6 +253,7 @@ public class AutorizacionService
                         FolioReferencia = folioReferencia,
                         Motivo = motivo ?? string.Empty,
                         Detalle = detalle,
+                        MontoADevolver = montoADevolver,
                         Estado = "Aprobada",
                         Usada = true,
                         FechaSolicitud = DateTime.Now,
@@ -293,7 +295,9 @@ public class AutorizacionService
         int idAutorizacion,
         int idEncargado,
         bool aprobar,
-        string? motivoRechazo = null)
+        string? motivoRechazo = null,
+        decimal? montoADevolver = null,
+        string? motivoAprobacion = null)
     {
         var auth = await _context.Autorizaciones.FirstOrDefaultAsync(a => a.IdAutorizacion == idAutorizacion);
         if (auth == null || auth.Estado != "Pendiente")
@@ -308,6 +312,21 @@ public class AutorizacionService
         auth.IdEncargadoAutoriza = idEncargado;
         auth.FechaResolucion = DateTime.Now;
         auth.Estado = aprobar ? "Aprobada" : "Rechazada";
+
+        if (aprobar)
+        {
+            // El Encargado decide cuánto del anticipo se devuelve (cancelación
+            // de pedido) y con qué razón. Queda guardado en la autorización
+            // para que al completar la cancelación se aplique ese monto.
+            auth.MontoADevolver = montoADevolver;
+            if (montoADevolver.HasValue || !string.IsNullOrWhiteSpace(motivoAprobacion))
+            {
+                string decision = $"Decisión: devolver ${montoADevolver ?? 0m:0.00}."
+                    + (!string.IsNullOrWhiteSpace(motivoAprobacion) ? $" {motivoAprobacion.Trim()}" : "");
+                string combinado = string.IsNullOrWhiteSpace(auth.Detalle) ? decision : $"{auth.Detalle} | {decision}";
+                auth.Detalle = combinado.Length > 255 ? combinado.Substring(0, 255) : combinado;
+            }
+        }
 
         if (!aprobar && !string.IsNullOrWhiteSpace(motivoRechazo))
         {

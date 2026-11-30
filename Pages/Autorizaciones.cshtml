@@ -52,6 +52,12 @@
                                             <input type="text" name="usuarioEncargado" class="form-control form-control-sm" placeholder="Tu usuario" required style="max-width: 130px;" autocomplete="username" />
                                             <input type="password" name="claveEncargado" class="form-control form-control-sm" placeholder="Tu clave" required style="max-width: 130px;" autocomplete="current-password" />
                                             <input type="text" name="motivoRechazo" maxlength="120" class="form-control form-control-sm" style="max-width: 180px;" placeholder="Motivo (solo si rechazas)" />
+                                            @if (s.TipoAccion == "Cancelación de Pedido" && Model.AnticipoPorFolio.TryGetValue(s.FolioReferencia ?? "", out var antPed))
+                                            {
+                                                <input type="number" name="montoADevolver" step="0.01" min="0" max="@antPed.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" style="max-width: 130px;" placeholder="Devolver $ (máx @antPed.ToString("0.00"))" />
+                                                <input type="text" name="motivoAprobacion" maxlength="120" class="form-control form-control-sm" style="max-width: 180px;" placeholder="Motivo de la devolución (obligatorio al aprobar)" />
+                                                <small class="text-muted w-100">Anticipo pagado: $@antPed.ToString("0.00"). Al aprobar, indica cuánto devolver y la razón.</small>
+                                            }
                                             <button type="submit" name="aprobar" value="true" class="btn btn-sm btn-success">Aprobar</button>
                                             <button type="submit" name="aprobar" value="false" class="btn btn-sm btn-outline-danger">Rechazar</button>
                                         </form>
@@ -105,7 +111,12 @@
                                         }
                                     </td>
                                     <td>@(s.FechaResolucion?.ToString("dd/MM/yyyy HH:mm") ?? "-")</td>
-                                    <td class="small">@s.Motivo</td>
+                                    <td class="small">@s.Motivo
+                                        @if (!string.IsNullOrWhiteSpace(s.Detalle))
+                                        {
+                                            <br /><small class="text-muted">@s.Detalle</small>
+                                        }
+                                    </td>
                                 </tr>
                             }
                         }
