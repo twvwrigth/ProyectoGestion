@@ -107,7 +107,7 @@ public class DevolucionesModel : PageModel
                 (esFolio && d.FolioVenta == folio) ||
                 d.Motivo.Contains(texto) ||
                 d.IdEmpleadoNavigation.Nombre.Contains(texto) ||
-                d.IdEncargadoAutorizaNavigation.Nombre.Contains(texto) ||
+                d.IdEncargadoAutorizaNavigation != null && d.IdEncargadoAutorizaNavigation.Nombre.Contains(texto) ||
                 d.FolioVentaNavigation.IdProductoNavigation.Nombre.Contains(texto));
         }
         if (!string.IsNullOrWhiteSpace(FiltroFormaPagoDevolucion) && FiltroFormaPagoDevolucion != "todas")
