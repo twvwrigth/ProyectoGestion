@@ -328,7 +328,7 @@
             if (!idProducto || cantidad <= 0) return false;
             const enCarrito = carrito.filter(i => i.idProducto === idProducto).reduce((acc, i) => acc + i.cantidad, 0);
             if (enCarrito + cantidad > stock) {
-                alert('Cantidad inválida o superior al stock disponible (' + stock + '). Ya llevas ' + enCarrito + ' en el carrito.');
+                Swal.fire('Atención', 'No se puede agregar esa cantidad: solo quedan ' + stock + ' en stock y ya llevas ' + enCarrito + ' en el carrito.', 'warning');
                 return false;
             }
 
@@ -355,7 +355,7 @@
                 if (optPromo) {
                     const prodsPermitidos = (optPromo.getAttribute('data-productos') || '').split(',').filter(x => x !== '').map(Number);
                     if (prodsPermitidos.length > 0 && !prodsPermitidos.includes(idProducto)) {
-                        alert('La promoción seleccionada no aplica para este producto.');
+                        Swal.fire('Atención', 'La promoción seleccionada no aplica para este producto.', 'warning');
                         return false;
                     }
                     tipoPromo = optPromo.getAttribute('data-tipo');
@@ -415,7 +415,7 @@
             } else {
                 if (item.cantidad > item.stockMax) {
                     item.cantidad = item.stockMax;
-                    alert('Stock máximo alcanzado para "' + item.nombre + '" (' + item.stockMax + ' disponibles).');
+                    mostrarAlerta('Stock máximo alcanzado para "' + item.nombre + '" (' + item.stockMax + ' disponibles).', 'warning');
                 }
                 item.descuento = item.tipoPromo
                     ? calcularDescuentoPromo(item.precio, item.cantidad, item.tipoPromo, item.valorPromo)
@@ -973,7 +973,7 @@
             const total = parseFloat(document.getElementById('totalVentaInput').value) || 0;
             const filas = document.querySelectorAll('.fila-pago');
             if (filas.length === 0) {
-                alert("Agrega al menos una forma de pago.");
+                Swal.fire('Atención', 'Agrega al menos una forma de pago.', 'warning');
                 return;
             }
 
@@ -982,7 +982,7 @@
                 if (forma === 'Efectivo' && !document.getElementById('seccionEfectivo').classList.contains('d-none')) {
                     const recibido = parseFloat(document.getElementById('inputEfectivoRecibido').value) || 0;
                     if (recibido < total) {
-                        alert("La cantidad recibida en efectivo es menor al total a cobrar.");
+                        Swal.fire('Atención', 'La cantidad recibida en efectivo es menor al total a cobrar.', 'warning');
                         return;
                     }
                 } else if (forma !== 'Efectivo' && !document.getElementById('seccionElectronico').classList.contains('d-none')) {
@@ -990,7 +990,7 @@
                     const refFila = filas[0].querySelector('.inp-ref-pago');
                     if (refModal) refFila.value = refModal;
                     if (!refFila.value.trim()) {
-                        alert('El pago con ' + forma + ' necesita su referencia (autorización o folio).');
+                        Swal.fire('Atención', 'El pago con ' + forma + ' necesita su referencia (autorización o folio).', 'warning');
                         return;
                     }
                 }

@@ -27,6 +27,12 @@ public class ReparacionesModel : PageModel
     // Comprobante de la reparación recién creada (?comprobante=folio).
     public Reparacion? Comprobante { get; set; }
 
+    // Búsqueda y filtros del tablero (GET): texto, estado y entregadas.
+    public string? Buscar { get; set; }
+    public string EstadoFiltro { get; set; } = "Todos";
+    public bool VerEntregadas { get; set; }
+    public int EntregadasOcultas { get; set; }
+
     [BindProperty] public int IdCliente { get; set; }
     [BindProperty] public string? Telefono { get; set; }
     [BindProperty] public string Descripcion { get; set; } = string.Empty;
@@ -40,14 +46,42 @@ public class ReparacionesModel : PageModel
     [BindProperty] public bool? ReparacionExito { get; set; }
     [BindProperty] public string? Comentario { get; set; }
 
-    public async Task OnGetAsync(int? comprobante)
+    public async Task OnGetAsync(int? comprobante, string? buscar, string? estado, bool verEntregadas = false)
     {
+        Buscar = buscar?.Trim();
+        EstadoFiltro = string.IsNullOrWhiteSpace(estado) ? "Todos" : estado.Trim();
+        VerEntregadas = verEntregadas;
+
         ClientesList = await _context.Clientes.AsNoTracking().OrderBy(c => c.Nombre).ToListAsync();
-        ReparacionesList = await _context.Reparaciones
+
+        var query = _context.Reparaciones
             .AsNoTracking()
             .Include(r => r.IdClienteNavigation)
             .Include(r => r.IdEmpleadoNavigation)
             .Include(r => r.HistorialReparacions).ThenInclude(h => h.IdEmpleadoNavigation)
+            .AsQueryable();
+
+        // Las entregadas se ocultan por defecto; el botón las muestra.
+        if (!VerEntregadas)
+        {
+            EntregadasOcultas = await _context.Reparaciones.CountAsync(r => r.Estado == "Entregada");
+            query = query.Where(r => r.Estado != "Entregada");
+        }
+
+        if (EstadoFiltro != "Todos")
+            query = query.Where(r => r.Estado == EstadoFiltro);
+
+        // Buscar por nombre del cliente o por teléfono (el registrado en la
+        // reparación o el del cliente).
+        if (!string.IsNullOrWhiteSpace(Buscar))
+        {
+            var b = Buscar;
+            query = query.Where(r => r.IdClienteNavigation.Nombre.Contains(b)
+                || (r.Telefono != null && r.Telefono.Contains(b))
+                || (r.IdClienteNavigation.Telefono != null && r.IdClienteNavigation.Telefono.Contains(b)));
+        }
+
+        ReparacionesList = await query
             .OrderByDescending(r => r.FolioReparacion)
             .Take(80)
             .ToListAsync();
