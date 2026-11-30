@@ -16,6 +16,9 @@ namespace Proyecto.Pages
 
         public IList<Cotizacion> CotizacionesLista { get; set; } = default!;
 
+        [BindProperty(SupportsGet = true)]
+        public string Buscar { get; set; }
+
         // Propiedades para almacenar el estado actual del ordenamiento
         public string FolioSort { get; set; }
         public string ClienteSort { get; set; }
@@ -37,6 +40,19 @@ namespace Proyecto.Pages
                 .Include(c => c.IdClienteNavigation)
                 .Include(c => c.IdEmpleadoNavigation)
                 .Include(c => c.Pedidos);
+
+            // Filtrar por ID (Folio) o por Nombre de Cliente
+            if (!string.IsNullOrWhiteSpace(Buscar))
+            {
+                if (int.TryParse(Buscar, out int idBusqueda))
+                {
+                    query = query.Where(c => c.IdCotizacion == idBusqueda || c.IdClienteNavigation.Nombre.Contains(Buscar));
+                }
+                else
+                {
+                    query = query.Where(c => c.IdClienteNavigation.Nombre.Contains(Buscar));
+                }
+            }
 
             // Aplicar el ordenamiento según el parámetro recibido
             switch (sortOrder)
