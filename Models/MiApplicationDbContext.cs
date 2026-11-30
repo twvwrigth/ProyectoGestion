@@ -1,4 +1,4 @@
-﻿using System;
+﻿﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using Pomelo.EntityFrameworkCore.MySql.Scaffolding.Internal;
@@ -53,11 +53,32 @@ public partial class MiApplicationDbContext : DbContext
 
     public virtual DbSet<Reparacion> Reparaciones { get; set; }
 
+    public virtual DbSet<HistorialReparacion> HistorialReparacions { get; set; }
+
     public virtual DbSet<Rol> Roles { get; set; }
 
     public virtual DbSet<Ticket> Tickets { get; set; }
 
     public virtual DbSet<Venta> Venta { get; set; }
+
+    // HU-09 (detalle_venta): líneas de venta.
+    public virtual DbSet<DetalleVenta> DetalleVenta { get; set; }
+
+    // HU-12.1: pagos por venta.
+    public virtual DbSet<PagoVenta> PagoVenta { get; set; }
+
+    // HU-03 (SCRUM-21) "Autorizaciones y bitácora" — DbSets nuevos.
+    // Se unieron aquí para subir un solo archivo MiApplicationDbContext.cs
+    // en vez del parcial MiApplicationDbContext.HU03.cs por separado.
+    // Requiere que también se suban Models/Autorizacion.cs y
+    // Models/AjusteInventario.cs, y las versiones extendidas de
+    // Models/Bitacora.cs (FechaHora, TipoAccion, Estado, FolioReferencia)
+    // y Models/Producto.cs (Activo, FechaBaja).
+    public virtual DbSet<Autorizacion> Autorizaciones { get; set; }
+
+    public virtual DbSet<AjusteInventario> AjusteInventarios { get; set; }
+
+    public virtual DbSet<Devolucion> Devoluciones { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -119,6 +140,12 @@ public partial class MiApplicationDbContext : DbContext
             entity.Property(e => e.Tratamiento).HasMaxLength(50).HasColumnName("tratamiento");
             entity.Property(e => e.RangoGraduacion).HasMaxLength(50).HasColumnName("rangoGraduacion");
             entity.Property(e => e.Precio).HasPrecision(10, 2).HasColumnName("precio");
+
+            // HU-08.1: una combinación material + tratamiento + rango solo
+            // puede existir una vez (la collation es insensible a mayúsculas).
+            entity.HasIndex(e => new { e.Material, e.Tratamiento, e.RangoGraduacion })
+                .IsUnique()
+                .HasDatabaseName("uq_mica");
         });
 
         modelBuilder.Entity<Bitacora>(entity =>
@@ -227,6 +254,13 @@ public partial class MiApplicationDbContext : DbContext
             entity.Property(e => e.TotalCalculado)
                 .HasPrecision(10, 2)
                 .HasColumnName("totalCalculado");
+            // HU-09.3 / HU-12.2: descuentos aplicados a la cotización.
+            entity.Property(e => e.Descuento)
+                .HasPrecision(10, 2)
+                .HasDefaultValueSql("'0.00'")
+                .HasColumnName("descuento");
+            // HU-09.3: folio de la venta cuyo examen pagado se descontó.
+            entity.Property(e => e.IdVentaExamenBonificado).HasColumnName("idVentaExamenBonificado");
 
             entity.HasOne(d => d.IdClienteNavigation).WithMany(p => p.Cotizacions)
                 .HasForeignKey(d => d.IdCliente)
@@ -262,7 +296,7 @@ public partial class MiApplicationDbContext : DbContext
                 .HasDefaultValueSql("'1'")
                 .HasColumnName("activo");
             entity.Property(e => e.Contrasena)
-                .HasMaxLength(40)
+                .HasMaxLength(255)
                 .HasColumnName("contrasena");
             entity.Property(e => e.IdLaboratorio).HasColumnName("idLaboratorio");
             entity.Property(e => e.IdRol).HasColumnName("idRol");
@@ -468,6 +502,47 @@ public partial class MiApplicationDbContext : DbContext
                 .HasConstraintName("fk_historial_empleado");
         });
 
+        // SCRUM-23 HU-17: historial de estados de la reparación (igual que
+        // HistorialPedido para los pedidos).
+        modelBuilder.Entity<HistorialReparacion>(entity =>
+        {
+            entity.HasKey(e => e.IdHistorial).HasName("PRIMARY");
+
+            entity.ToTable("historial_reparacion");
+
+            entity.HasIndex(e => e.FolioReparacion, "fk_historial_reparacion");
+
+            entity.HasIndex(e => e.IdEmpleado, "fk_historial_rep_empleado");
+
+            entity.Property(e => e.IdHistorial).HasColumnName("idHistorial");
+            entity.Property(e => e.FolioReparacion).HasColumnName("folioReparacion");
+            entity.Property(e => e.IdEmpleado).HasColumnName("idEmpleado");
+
+            entity.Property(e => e.Estado)
+                .HasMaxLength(50)
+                .HasColumnName("estado");
+
+            entity.Property(e => e.FechaCambio)
+                .HasColumnType("datetime")
+                .HasColumnName("fechaCambio");
+
+            entity.Property(e => e.Comentario)
+                .HasMaxLength(255)
+                .HasColumnName("comentario");
+
+            entity.HasOne(d => d.FolioReparacionNavigation)
+                .WithMany(p => p.HistorialReparacions)
+                .HasForeignKey(d => d.FolioReparacion)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_historial_reparacion");
+
+            entity.HasOne(d => d.IdEmpleadoNavigation)
+                .WithMany(p => p.HistorialReparacions)
+                .HasForeignKey(d => d.IdEmpleado)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_historial_rep_empleado");
+        });
+
         modelBuilder.Entity<Producto>(entity =>
         {
             entity.HasKey(e => e.IdProducto).HasName("PRIMARY");
@@ -659,6 +734,15 @@ public partial class MiApplicationDbContext : DbContext
                 .HasColumnName("precioEstimado");
             entity.Property(e => e.ReparacionExito).HasColumnName("reparacionExito");
 
+            // SCRUM-23 HU-17
+            entity.Property(e => e.Estado)
+                .HasMaxLength(20)
+                .HasColumnName("estado");
+            entity.Property(e => e.FechaEstimada).HasColumnName("fechaEstimada");
+            entity.Property(e => e.Telefono)
+                .HasMaxLength(15)
+                .HasColumnName("telefono");
+
             entity.HasOne(d => d.IdClienteNavigation).WithMany(p => p.Reparacions)
                 .HasForeignKey(d => d.IdCliente)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -719,6 +803,8 @@ public partial class MiApplicationDbContext : DbContext
 
             entity.HasIndex(e => e.IdProducto, "fk_venta_producto");
 
+            entity.HasIndex(e => e.IdPedido, "fk_venta_pedido");
+
             entity.Property(e => e.FolioVenta).HasColumnName("folioVenta");
             entity.Property(e => e.ExamenComprado).HasDefaultValueSql("'0'");
             entity.Property(e => e.Fecha).HasColumnName("fecha");
@@ -728,9 +814,27 @@ public partial class MiApplicationDbContext : DbContext
             entity.Property(e => e.IdCliente).HasColumnName("idCliente");
             entity.Property(e => e.IdEmpleado).HasColumnName("idEmpleado");
             entity.Property(e => e.IdProducto).HasColumnName("idProducto");
+            // SCRUM-12 HU-19: FK opcional al pedido liquidado.
+            entity.Property(e => e.IdPedido).HasColumnName("idPedido");
             entity.Property(e => e.Total)
                 .HasPrecision(10, 2)
                 .HasColumnName("total");
+            // HU-12.2: total de descuentos aplicados (promociones + manual).
+            entity.Property(e => e.Descuento)
+                .HasPrecision(10, 2)
+                .HasDefaultValueSql("'0.00'")
+                .HasColumnName("descuento");
+            // HU-12.1: efectivo recibido y cambio devuelto (se guardan).
+            entity.Property(e => e.EfectivoRecibido)
+                .HasPrecision(10, 2)
+                .HasColumnName("efectivoRecibido");
+            entity.Property(e => e.Cambio)
+                .HasPrecision(10, 2)
+                .HasColumnName("cambio");
+            // HU-09.3: el examen pagado de esta venta ya se usó como crédito.
+            entity.Property(e => e.CreditoExamenUsado)
+                .HasDefaultValueSql("'0'")
+                .HasColumnName("creditoExamenUsado");
 
             entity.HasOne(d => d.IdClienteNavigation).WithMany(p => p.Venta)
                 .HasForeignKey(d => d.IdCliente)
@@ -746,10 +850,246 @@ public partial class MiApplicationDbContext : DbContext
                 .HasForeignKey(d => d.IdProducto)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("fk_venta_producto");
+
+            entity.HasOne(d => d.IdPedidoNavigation).WithMany(p => p.Ventas)
+                .HasForeignKey(d => d.IdPedido)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_venta_pedido");
         });
 
-        OnModelCreatingPartial(modelBuilder);
-    }
+        // HU-09: detalle_venta (1 venta -> N líneas).
+        modelBuilder.Entity<DetalleVenta>(entity =>
+        {
+            entity.HasKey(e => e.IdDetalleVenta).HasName("PRIMARY");
 
-    partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
+            entity.ToTable("detalle_venta");
+
+            // Un producto no se repite dentro de la misma venta.
+            entity.HasIndex(e => new { e.FolioVenta, e.IdProducto })
+                .IsUnique()
+                .HasDatabaseName("uq_detalle_venta");
+
+            entity.Property(e => e.IdDetalleVenta).HasColumnName("idDetalleVenta");
+            entity.Property(e => e.FolioVenta).HasColumnName("folioVenta");
+            entity.Property(e => e.IdProducto).HasColumnName("idProducto");
+            entity.Property(e => e.Cantidad).HasColumnName("cantidad");
+            entity.Property(e => e.PrecioUnitario)
+                .HasPrecision(10, 2)
+                .HasColumnName("precioUnitario");
+            entity.Property(e => e.Subtotal)
+                .HasPrecision(10, 2)
+                .HasColumnName("subtotal");
+            // HU-12.2: descuento aplicado a la línea.
+            entity.Property(e => e.Descuento)
+                .HasPrecision(10, 2)
+                .HasDefaultValueSql("'0.00'")
+                .HasColumnName("descuento");
+
+            entity.HasOne(d => d.FolioVentaNavigation).WithMany(p => p.DetallesVenta)
+                .HasForeignKey(d => d.FolioVenta)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_detalle_venta");
+            entity.HasOne(d => d.IdProductoNavigation).WithMany(p => p.DetallesVenta)
+                .HasForeignKey(d => d.IdProducto)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("fk_detalle_producto");
+        });
+
+        // HU-12.1: pago_venta (1 venta -> N pagos).
+        modelBuilder.Entity<PagoVenta>(entity =>
+        {
+            entity.HasKey(e => e.IdPago).HasName("PRIMARY");
+
+            entity.ToTable("pago_venta");
+
+            entity.HasIndex(e => e.FolioVenta, "fk_pago_venta");
+
+            entity.Property(e => e.IdPago).HasColumnName("idPago");
+            entity.Property(e => e.FolioVenta).HasColumnName("folioVenta");
+            entity.Property(e => e.FormaPago)
+                .HasMaxLength(20)
+                .HasColumnName("formaPago");
+            entity.Property(e => e.Monto)
+                .HasPrecision(10, 2)
+                .HasColumnName("monto");
+            entity.Property(e => e.Referencia)
+                .HasMaxLength(100)
+                .HasColumnName("referencia");
+
+            entity.HasOne(d => d.FolioVentaNavigation).WithMany(p => p.Pagos)
+                .HasForeignKey(d => d.FolioVenta)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("fk_pago_venta");
+        });
+
+        // --- HU-03 unido en este mismo archivo, sin método parcial ---
+        // (Antes era OnModelCreatingPartial en un archivo aparte; en C# la
+        // implementación sola, sin su declaración, da el error CS0759, así
+        // que el bloque va directo dentro de OnModelCreating.)
+
+        // --- HU-03: Bitacora, columnas nuevas ---
+        modelBuilder.Entity<Bitacora>(entity =>
+        {
+            entity.Property(e => e.FechaHora).HasColumnType("datetime").HasColumnName("fecha_hora");
+            entity.Property(e => e.TipoAccion).HasMaxLength(100).HasColumnName("tipo_accion");
+            entity.Property(e => e.Estado).HasMaxLength(20).HasColumnName("estado");
+            entity.Property(e => e.FolioReferencia).HasMaxLength(50).HasColumnName("folio_referencia");
+        });
+
+        modelBuilder.Entity<Autorizacion>(entity =>
+        {
+            entity.HasKey(e => e.IdAutorizacion).HasName("PRIMARY");
+
+            entity.ToTable("autorizacion");
+
+            entity.HasIndex(e => e.IdEmpleadoSolicita, "fk_aut_solicita");
+            entity.HasIndex(e => e.IdEncargadoAutoriza, "fk_aut_encargado");
+
+            entity.Property(e => e.IdAutorizacion).HasColumnName("idAutorizacion");
+            entity.Property(e => e.TipoAccion).HasMaxLength(100).HasColumnName("tipoAccion");
+            entity.Property(e => e.FolioReferencia).HasMaxLength(50).HasColumnName("folioReferencia");
+            entity.Property(e => e.IdEmpleadoSolicita).HasColumnName("idEmpleadoSolicita");
+            entity.Property(e => e.IdEncargadoAutoriza).HasColumnName("idEncargadoAutoriza");
+            entity.Property(e => e.FechaSolicitud).HasColumnType("datetime").HasColumnName("fechaSolicitud");
+            entity.Property(e => e.FechaResolucion).HasColumnType("datetime").HasColumnName("fechaResolucion");
+            entity.Property(e => e.Estado).HasMaxLength(20).HasDefaultValueSql("'Pendiente'").HasColumnName("estado");
+            entity.Property(e => e.Motivo).HasMaxLength(255).HasColumnName("motivo");
+            entity.Property(e => e.Detalle).HasMaxLength(255).HasColumnName("detalle");
+            entity.Property(e => e.MontoADevolver).HasColumnType("decimal(10,2)").HasColumnName("montoADevolver");
+            entity.Property(e => e.Usada).HasDefaultValueSql("'0'").HasColumnName("usada");
+
+            entity.HasOne(d => d.IdEmpleadoSolicitaNavigation).WithMany()
+                .HasForeignKey(d => d.IdEmpleadoSolicita)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_aut_solicita");
+
+            entity.HasOne(d => d.IdEncargadoAutorizaNavigation).WithMany()
+                .HasForeignKey(d => d.IdEncargadoAutoriza)
+                .HasConstraintName("fk_aut_encargado");
+        });
+
+        modelBuilder.Entity<Producto>(entity =>
+        {
+            entity.Property(e => e.Activo)
+                .HasDefaultValueSql("'1'")
+                .HasColumnName("activo");
+            entity.Property(e => e.FechaBaja)
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_baja");
+        });
+
+        modelBuilder.Entity<AjusteInventario>(entity =>
+        {
+            entity.HasKey(e => e.IdAjuste).HasName("PRIMARY");
+
+            entity.ToTable("ajuste_inventario");
+
+            entity.HasIndex(e => e.IdProducto, "fk_aju_producto");
+            entity.HasIndex(e => e.IdEmpleado, "fk_aju_empleado");
+            entity.HasIndex(e => e.IdEncargadoAutoriza, "fk_aju_encargado");
+            entity.HasIndex(e => e.IdAutorizacion, "fk_aju_autorizacion");
+
+            entity.Property(e => e.IdAjuste).HasColumnName("idAjuste");
+            entity.Property(e => e.IdProducto).HasColumnName("idProducto");
+            entity.Property(e => e.CantidadAntes).HasColumnName("cantidadAntes");
+            entity.Property(e => e.CantidadDespues).HasColumnName("cantidadDespues");
+            entity.Property(e => e.TipoAjuste).HasMaxLength(50).HasColumnName("tipoAjuste");
+            entity.Property(e => e.Motivo).HasMaxLength(255).HasColumnName("motivo");
+            entity.Property(e => e.IdEmpleado).HasColumnName("idEmpleado");
+            entity.Property(e => e.IdEncargadoAutoriza).HasColumnName("idEncargadoAutoriza");
+            entity.Property(e => e.Fecha).HasColumnType("datetime").HasColumnName("fecha");
+            entity.Property(e => e.IdAutorizacion).HasColumnName("idAutorizacion");
+
+            entity.HasOne(d => d.IdProductoNavigation).WithMany()
+                .HasForeignKey(d => d.IdProducto)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_aju_producto");
+
+            entity.HasOne(d => d.IdEmpleadoNavigation).WithMany()
+                .HasForeignKey(d => d.IdEmpleado)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_aju_empleado");
+
+            entity.HasOne(d => d.IdEncargadoAutorizaNavigation).WithMany()
+                .HasForeignKey(d => d.IdEncargadoAutoriza)
+                .HasConstraintName("fk_aju_encargado");
+
+            entity.HasOne(d => d.IdAutorizacionNavigation).WithMany()
+                .HasForeignKey(d => d.IdAutorizacion)
+                .HasConstraintName("fk_aju_autorizacion");
+        });
+        modelBuilder.Entity<Venta>(entity =>
+        {
+            entity.Property(e => e.Estado)
+                .HasMaxLength(20)
+                .HasDefaultValueSql("'Activa'")
+                .HasColumnName("estado");
+            entity.Property(e => e.Cantidad)
+                .HasDefaultValueSql("'1'")
+                .HasColumnName("cantidad");
+            entity.Property(e => e.Descuento)
+                .HasPrecision(10, 2)
+                .HasDefaultValueSql("'0.00'")
+                .HasColumnName("descuento");
+            entity.Property(e => e.PrecioVenta)
+                .HasPrecision(10, 2)
+                .HasColumnName("precio_venta");
+            entity.Property(e => e.MotivoCancelacion)
+                .HasMaxLength(255)
+                .HasColumnName("motivo_cancelacion");
+            entity.Property(e => e.FechaCancelacion)
+                .HasColumnType("datetime")
+                .HasColumnName("fecha_cancelacion");
+        });
+
+        modelBuilder.Entity<ParametroNegocio>(entity =>
+        {
+            entity.Property(e => e.LimiteDescuentoVendedor)
+                .HasPrecision(5, 2)
+                .HasDefaultValueSql("'10.00'")
+                .HasColumnName("limiteDescuentoVendedor");
+        });
+
+        modelBuilder.Entity<Devolucion>(entity =>
+        {
+            entity.HasKey(e => e.IdDevolucion).HasName("PRIMARY");
+
+            entity.ToTable("devolucion");
+
+            entity.HasIndex(e => e.FolioVenta, "fk_dev_venta");
+            entity.HasIndex(e => e.IdEmpleado, "fk_dev_empleado");
+            entity.HasIndex(e => e.IdEncargadoAutoriza, "fk_dev_encargado");
+            entity.HasIndex(e => e.IdAutorizacion, "fk_dev_autorizacion");
+
+            entity.Property(e => e.IdDevolucion).HasColumnName("idDevolucion");
+            entity.Property(e => e.FolioVenta).HasColumnName("folioVenta");
+            entity.Property(e => e.IdEmpleado).HasColumnName("idEmpleado");
+            entity.Property(e => e.IdEncargadoAutoriza).HasColumnName("idEncargadoAutoriza");
+            entity.Property(e => e.Fecha).HasColumnType("datetime").HasColumnName("fecha");
+            entity.Property(e => e.Monto).HasPrecision(10, 2).HasColumnName("monto");
+            entity.Property(e => e.CantidadDevuelta).HasDefaultValueSql("'1'").HasColumnName("cantidadDevuelta");
+            entity.Property(e => e.FormaPagoDevolucion).HasMaxLength(20).HasColumnName("formaPagoDevolucion");
+            entity.Property(e => e.Motivo).HasMaxLength(255).HasColumnName("motivo");
+            entity.Property(e => e.Estado).HasMaxLength(20).HasDefaultValueSql("'Completada'").HasColumnName("estado");
+            entity.Property(e => e.IdAutorizacion).HasColumnName("idAutorizacion");
+
+            entity.HasOne(d => d.FolioVentaNavigation).WithMany()
+                .HasForeignKey(d => d.FolioVenta)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_dev_venta");
+
+            entity.HasOne(d => d.IdEmpleadoNavigation).WithMany()
+                .HasForeignKey(d => d.IdEmpleado)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("fk_dev_empleado");
+
+            entity.HasOne(d => d.IdEncargadoAutorizaNavigation).WithMany()
+                .HasForeignKey(d => d.IdEncargadoAutoriza)
+                .HasConstraintName("fk_dev_encargado");
+
+            entity.HasOne(d => d.IdAutorizacionNavigation).WithMany()
+                .HasForeignKey(d => d.IdAutorizacion)
+                .HasConstraintName("fk_dev_autorizacion");
+        });
+    }
 }

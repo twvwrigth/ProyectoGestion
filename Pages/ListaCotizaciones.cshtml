@@ -2,6 +2,7 @@
 @model Proyecto.Pages.ListaCotizacionesModel
 @{
     ViewData["Title"] = "Lista de Cotizaciones";
+    var hoy = DateOnly.FromDateTime(DateTime.Today);
 }
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
@@ -15,7 +16,7 @@
     <ul class="nav nav-tabs mb-4">
         <li class="nav-item">
             <!-- Enlace para regresar a realizar una nueva cotización -->
-            <a class="nav-link text-secondary hover-primary" asp-page="/Cotizacion">
+            <a class="nav-link text-secondary hover-primary" asp-page="/cotizacion">
                 <i class="bi bi-plus-circle me-1"></i> Realizar Cotización
             </a>
         </li>
@@ -31,6 +32,7 @@
     <div class="card shadow border-0">
         <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-3 flex-wrap gap-3">
             <h4 class="mb-0"><i class="bi bi-journal-text me-2"></i> Historial de Cotizaciones</h4>
+<<<<<<< HEAD
             
             <!-- Barra de Búsqueda -->
             <form method="get" class="d-flex" style="min-width: 300px;">
@@ -44,74 +46,108 @@
                     }
                 </div>
             </form>
+=======
+            <a asp-page="/cotizacion" class="btn btn-primary btn-sm">+ Nueva Cotización</a>
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
         </div>
-        
+
         <div class="card-body p-4">
+            <!-- Buscador de la v7 (GET: nada se aplica hasta enviar el formulario) -->
+            <form method="get" class="row g-2 align-items-end mb-3">
+                <div class="col-md-4">
+                    <input type="search" asp-for="Buscar" class="form-control" placeholder="Buscar por folio o cliente..." />
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">Filtrar</button>
+                    @if (!string.IsNullOrWhiteSpace(Model.Buscar))
+                    {
+                        <a asp-page="/ListaCotizaciones" class="btn btn-outline-secondary">Limpiar</a>
+                    }
+                </div>
+            </form>
+
             <div class="table-responsive">
                 <table class="table table-hover table-bordered align-middle text-center">
                     <thead class="table-light text-dark">
                         <tr>
                             <th>
+<<<<<<< HEAD
                                 <a asp-page="./ListaCotizaciones" asp-route-sortOrder="@Model.FolioSort" asp-route-buscar="@Model.Buscar"
+=======
+                                <a asp-page="/ListaCotizaciones" asp-route-sortOrder="@Model.FolioSort" asp-route-buscar="@Model.Buscar"
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
                                    class="text-decoration-none text-dark d-flex align-items-center justify-content-center gap-1">
                                     Folio <i class="bi bi-arrow-down-up text-muted" style="font-size: 0.75rem;"></i>
                                 </a>
                             </th>
                             <th>
+<<<<<<< HEAD
                                 <a asp-page="./ListaCotizaciones" asp-route-sortOrder="@Model.FechaSort" asp-route-buscar="@Model.Buscar"
+=======
+                                <a asp-page="/ListaCotizaciones" asp-route-sortOrder="@Model.FechaSort" asp-route-buscar="@Model.Buscar"
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
                                    class="text-decoration-none text-dark d-flex align-items-center justify-content-center gap-1">
                                     Fecha <i class="bi bi-arrow-down-up text-muted" style="font-size: 0.75rem;"></i>
                                 </a>
                             </th>
                             <th>
+<<<<<<< HEAD
                                 <a asp-page="./ListaCotizaciones" asp-route-sortOrder="@Model.ClienteSort" asp-route-buscar="@Model.Buscar"
+=======
+                                <a asp-page="/ListaCotizaciones" asp-route-sortOrder="@Model.ClienteSort" asp-route-buscar="@Model.Buscar"
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
                                    class="text-decoration-none text-dark d-flex align-items-center gap-1">
                                     Cliente <i class="bi bi-arrow-down-up text-muted" style="font-size: 0.75rem;"></i>
                                 </a>
                             </th>
+                            <th>Receta</th>
                             <th>
+<<<<<<< HEAD
                                 <a asp-page="./ListaCotizaciones" asp-route-sortOrder="@Model.TotalSort" asp-route-buscar="@Model.Buscar"
+=======
+                                <a asp-page="/ListaCotizaciones" asp-route-sortOrder="@Model.TotalSort" asp-route-buscar="@Model.Buscar"
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
                                    class="text-decoration-none text-dark d-flex align-items-center justify-content-center gap-1">
-                                    Total Calculado <i class="bi bi-arrow-down-up text-muted"
-                                                       style="font-size: 0.75rem;"></i>
+                                    Total Calculado <i class="bi bi-arrow-down-up text-muted" style="font-size: 0.75rem;"></i>
                                 </a>
                             </th>
+                            <th>Descuento</th>
                             <th>
+<<<<<<< HEAD
                                 <a asp-page="./ListaCotizaciones" asp-route-sortOrder="@Model.VencimientoSort" asp-route-buscar="@Model.Buscar"
+=======
+                                <a asp-page="/ListaCotizaciones" asp-route-sortOrder="@Model.VencimientoSort" asp-route-buscar="@Model.Buscar"
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
                                    class="text-decoration-none text-dark d-flex align-items-center justify-content-center gap-1">
-                                    Vencimiento <i class="bi bi-arrow-down-up text-muted"
-                                                   style="font-size: 0.75rem;"></i>
+                                    Vencimiento <i class="bi bi-arrow-down-up text-muted" style="font-size: 0.75rem;"></i>
                                 </a>
                             </th>
                             <th>Atendió</th>
                             <th>Detalle de Productos</th>
+                            <th>Estado</th>
                             <th>Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @if (Model.CotizacionesLista != null && Model.CotizacionesLista.Any())
+                        @if (Model.CotizacionesList != null && Model.CotizacionesList.Any())
                         {
-                            @foreach (var cotizacion in Model.CotizacionesLista)
+                            @foreach (var c in Model.CotizacionesList)
                             {
+                                bool convertida = c.Pedidos.Any();
+                                bool vencida = !convertida && c.FechaExpiracion < hoy;
                                 <tr>
-                                    <td class="fw-bold">@cotizacion.IdCotizacion</td>
-                                    <td>@cotizacion.FechaCotizo.ToString("dd/MM/yyyy")</td>
-                                    <td class="text-start">@cotizacion.IdClienteNavigation?.Nombre</td>
-                                    <td class="text-success fw-bold">$@cotizacion.TotalCalculado.ToString("0.00")</td>
-                                    <td>
-                                        @{
-                                            var estaVencida = cotizacion.FechaExpiracion < DateOnly.FromDateTime(DateTime.Now);
-                                            var badgeClass = estaVencida ? "bg-danger" : "bg-success";
-                                            var badgeText = estaVencida ? "Vencida" : "Vigente";
-                                        }
-                                        @cotizacion.FechaExpiracion.ToString("dd/MM/yyyy") <br>
-                                        <span class="badge @badgeClass">@badgeText</span>
-                                    </td>
-                                    <td>@cotizacion.IdEmpleadoNavigation?.Nombre</td>
+                                    <td class="fw-bold">@c.IdCotizacion</td>
+                                    <td>@c.FechaCotizo.ToString("dd/MM/yyyy")</td>
+                                    <td class="text-start">@c.IdClienteNavigation?.Nombre</td>
+                                    <td class="small">#@c.IdReceta</td>
+                                    <td class="text-success fw-bold">$@c.TotalCalculado.ToString("0.00")</td>
+                                    <td class="text-success small">$@c.Descuento.ToString("0.00")</td>
+                                    <td>@c.FechaExpiracion.ToString("dd/MM/yyyy")</td>
+                                    <td>@c.IdEmpleadoNavigation?.Nombre</td>
                                     <td class="text-start text-muted small">
-                                        @if (!string.IsNullOrEmpty(cotizacion.DetalleCotizacion))
+                                        @if (!string.IsNullOrEmpty(c.DetalleCotizacion))
                                         {
-                                            @cotizacion.DetalleCotizacion
+                                            @Proyecto.Services.CotizacionDetalleHelper.Formatear(c.DetalleCotizacion, c.BonificacionExamen)
                                         }
                                         else
                                         {
@@ -119,25 +155,58 @@
                                         }
                                     </td>
                                     <td>
+<<<<<<< HEAD
                                         @{
                                             var yaEsPedido = cotizacion.Pedidos != null && cotizacion.Pedidos.Any();
+=======
+                                        @if (convertida)
+                                        {
+                                            <span class="badge bg-success-subtle text-success">Convertida (Pedido #@c.Pedidos.First().FolioPedido)</span>
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
                                         }
-
-                                        @if (yaEsPedido)
+                                        else if (vencida)
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger">Expirada</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-primary-subtle text-primary">Vigente</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (convertida)
                                         {
                                             <button type="button" class="btn btn-sm btn-secondary" disabled
                                                     title="Esta cotización ya fue convertida a pedido">
                                                 <i class="bi bi-check-circle"></i> En Pedidos
                                             </button>
                                         }
+                                        else if (vencida)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-secondary" disabled
+                                                    title="La cotización ya expiró">
+                                                <i class="bi bi-clock"></i> Expirada
+                                            </button>
+                                        }
                                         else
                                         {
+<<<<<<< HEAD
                                             <form method="post" asp-page-handler="ConvertirPedido" class="m-0">
                                                 <input type="hidden" name="idCotizacion" value="@cotizacion.IdCotizacion" />
                                                 <button type="submit" class="btn btn-sm btn-primary" @(estaVencida ? "disabled" : "") title="Enviar a Pedidos">
                                                     <i class="bi bi-cart-plus"></i> Crear Pedido
                                                 </button>
                                             </form>
+=======
+                                            <button type="button"
+                                                    class="btn btn-sm btn-success"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modalConvertirLista"
+                                                    data-id="@c.IdCotizacion"
+                                                    data-total="@c.TotalCalculado.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                                Convertir a Pedido
+                                            </button>
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
                                         }
                                     </td>
                                 </tr>
@@ -146,7 +215,11 @@
                         else
                         {
                             <tr>
+<<<<<<< HEAD
                                 <td colspan="8" class="text-center py-4 text-muted">
+=======
+                                <td colspan="11" class="text-center py-4 text-muted">
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
                                     <i class="bi bi-inbox fs-2 d-block mb-2"></i>
                                     No se encontraron cotizaciones con los criterios de búsqueda.
                                 </td>
@@ -158,3 +231,117 @@
         </div>
     </div>
 </div>
+
+<!-- Modal Convertir desde Lista (v7: laboratorio y fecha promesa, que el handler necesita) -->
+<div class="modal fade" id="modalConvertirLista" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" asp-page-handler="ConvertirPedido">
+                <input type="hidden" asp-for="IdCotizacionConvertir" id="inpIdCotLista" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Convertir Cotización #<span id="lblFolioCotLista"></span> a Pedido</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="mb-3">
+                        <label asp-for="IdLaboratorio" class="form-label fw-semibold">Laboratorio *</label>
+                        <select asp-for="IdLaboratorio" class="form-select form-select-sm" required>
+                            @foreach (var l in Model.LaboratoriosActivos)
+                            {
+                                <option value="@l.IdLaboratorio">@l.Nombre (@l.TiempoEntrega)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="FechaPromesa" class="form-label fw-semibold">Fecha Promesa Entrega</label>
+                        <input asp-for="FechaPromesa" type="date" value="@DateTime.Today.AddDays(5).ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label asp-for="AnticipoMonto" class="form-label fw-semibold">Anticipo ($) *</label>
+                            <input asp-for="AnticipoMonto" id="inpAnticipoLista" type="number" step="0.01" min="0" class="form-control form-control-sm" required oninput="actualizarSaldoAnticipoLista()" />
+                            <div class="form-text" id="lblMinimoAnticipoLista"></div>
+                        </div>
+                        <div class="col-6">
+                            <label asp-for="FormaPagoAnticipo" class="form-label fw-semibold">Forma de Pago *</label>
+                            <select asp-for="FormaPagoAnticipo" class="form-select form-select-sm">
+                                <option value="Efectivo">Efectivo</option>
+                                <option value="Tarjeta">Tarjeta</option>
+                                <option value="Transferencia">Transferencia</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="secAnticipoMenorLista" class="p-2 bg-warning-subtle border rounded mt-2 d-none">
+                        <div class="fw-bold mb-1">Anticipo menor al mínimo — se pide autorización al encargado</div>
+                        <div class="mb-2">
+                            <label asp-for="MotivoAnticipoMenor" class="form-label fw-semibold">Razón *</label>
+                            <textarea asp-for="MotivoAnticipoMenor" id="txtMotivoAnticipoLista" rows="2" class="form-control form-control-sm" placeholder="Ej. cliente frecuente, pago en dos partes..."></textarea>
+                        </div>
+                        @if (!User.IsInRole("Encargado"))
+                        {
+                            <div class="row g-1 mb-1">
+                                <div class="col-6">
+                                    <input asp-for="EncargadoUsuario" class="form-control form-control-sm" placeholder="Usuario Encargado" />
+                                </div>
+                                <div class="col-6">
+                                    <input asp-for="EncargadoContrasena" type="password" class="form-control form-control-sm" placeholder="Contraseña" />
+                                </div>
+                            </div>
+                            <input asp-for="IdAutorizacionAprobada" type="number" class="form-control form-control-sm" placeholder="O folio de autorización aprobada" />
+                            <small class="text-muted">Si la aprobación es reciente, el sistema la encuentra solo y el folio no hace falta.</small>
+                        }
+                    </div>
+                    <p class="mb-0 mt-2">Saldo restante del pedido: <strong id="lblSaldoRestanteLista">$0.00</strong></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Confirmar Pedido</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const pctMinLista = @Model.PorcentajeAnticipoMinimo;
+        let totalCotLista = 0;
+        const mConvLista = document.getElementById('modalConvertirLista');
+        if (mConvLista) {
+            mConvLista.addEventListener('show.bs.modal', function (e) {
+                const btn = e.relatedTarget;
+                const id = btn.getAttribute('data-id');
+                const total = parseFloat(btn.getAttribute('data-total')) || 0;
+                const minAnt = Math.round((total * (pctMinLista / 100)) * 100) / 100;
+
+                totalCotLista = total;
+                document.getElementById('inpIdCotLista').value = id;
+                document.getElementById('lblFolioCotLista').textContent = id;
+                document.getElementById('inpAnticipoLista').value = minAnt.toFixed(2);
+                document.getElementById('lblMinimoAnticipoLista').textContent =
+                    'Anticipo mínimo: $' + minAnt.toFixed(2) + ' (' + pctMinLista + '% del total).';
+                actualizarSaldoAnticipoLista();
+            });
+        }
+
+        // L2: saldo restante en vivo al teclear el anticipo (original).
+        function actualizarSaldoAnticipoLista() {
+            const anticipo = parseFloat(document.getElementById('inpAnticipoLista').value) || 0;
+            const saldoEl = document.getElementById('lblSaldoRestanteLista');
+            if (saldoEl) saldoEl.textContent = '$' + Math.max(totalCotLista - anticipo, 0).toFixed(2);
+            // Anticipo menor al mínimo: mostrar la sección de autorización.
+            const minAnt = Math.round((totalCotLista * (pctMinLista / 100)) * 100) / 100;
+            const sec = document.getElementById('secAnticipoMenorLista');
+            const txtMotivo = document.getElementById('txtMotivoAnticipoLista');
+            if (sec) {
+                const bajoMin = anticipo < minAnt;
+                sec.classList.toggle('d-none', !bajoMin);
+                if (txtMotivo) {
+                    if (bajoMin) txtMotivo.setAttribute('required', 'required');
+                    else txtMotivo.removeAttribute('required');
+                }
+            }
+        }
+        document.getElementById('inpAnticipoLista').addEventListener('input', actualizarSaldoAnticipoLista);
+    </script>
+}

@@ -1,25 +1,5 @@
 @model Proyecto.Pages.IndexModel
 
-<!-- Modal Reutilizable de Éxito -->
-<div class="modal fade" id="modalExito" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content border-0 shadow text-center p-3">
-            <div class="modal-body">
-                <div class="mb-3 text-success">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" fill="currentColor" class="bi bi-check-circle-fill" viewBox="0 0 16 16">
-                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l5-5.25a.75.75 0 0 0-.019-1.06z"/>
-                    </svg>
-                </div>
-                <h5 class="fw-bold mb-2">¡Éxito!</h5>
-                <p class="text-muted small mb-0">@TempData["SuccessMessage"]</p>
-            </div>
-            <div class="modal-footer border-0 justify-content-center pt-0">
-                <button type="button" class="btn btn-success px-4 rounded-pill" data-bs-dismiss="modal">Aceptar</button>
-            </div>
-        </div>
-    </div>
-</div>
-
 <!-- Modal para Abrir Caja -->
 <div class="modal fade" id="modalAbrirCaja" tabindex="-1" aria-labelledby="modalAbrirCajaLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -31,10 +11,10 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label for="fondoInicial" class="form-label">¿Con cuánto efectivo inicias tu turno?</label>
+                        <label asp-for="FondoInicial" class="form-label">¿Con cuánto efectivo inicias tu turno?</label>
                         <div class="input-group">
                             <span class="input-group-text">$</span>
-                            <input type="number" id="fondoInicial" asp-for="FondoInicial" class="form-control" step="0.01" min="0" required placeholder="0.00" />
+                            <input asp-for="FondoInicial" type="number" class="form-control" step="0.01" min="0" value="500.00" required placeholder="0.00" />
                         </div>
                     </div>
                 </div>
@@ -48,7 +28,7 @@
 </div>
 
 <!-- Modal para Registrar Movimiento Extra -->
-<div class="modal fade" id="modalMovimiento" tabindex="-1" aria-labelledby="modalMovimientoLabel" aria-hidden="true">
+<div class="modal fade" id="modalMovimientoCaja" tabindex="-1" aria-labelledby="modalMovimientoLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <form method="post" asp-page-handler="RegistrarMovimiento">
@@ -58,26 +38,38 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label for="tipoMovimiento" class="form-label">Tipo de Movimiento</label>
-                        <select id="tipoMovimiento" asp-for="TipoMovimiento" class="form-select" required>
-                            <option value="">Seleccione...</option>
+                        <label asp-for="TipoMovimiento" class="form-label">Tipo de Movimiento</label>
+                        <select asp-for="TipoMovimiento" class="form-select" required>
                             <option value="Entrada">Entrada de efectivo (+)</option>
                             <option value="Salida">Salida / Retiro de efectivo (-)</option>
                         </select>
                     </div>
-                    
+
                     <div class="mb-3">
-                        <label for="montoMovimiento" class="form-label">Monto</label>
+                        <label asp-for="MontoMovimiento" class="form-label">Monto</label>
                         <div class="input-group">
                             <span class="input-group-text">$</span>
-                            <input type="number" id="montoMovimiento" asp-for="MontoMovimiento" class="form-control" step="0.01" min="0.01" required placeholder="0.00" />
+                            <input asp-for="MontoMovimiento" type="number" class="form-control" step="0.01" min="0.01" required placeholder="0.00" />
                         </div>
                     </div>
 
                     <div class="mb-3">
-                        <label for="motivoMovimiento" class="form-label">Motivo (Breve descripción)</label>
-                        <input type="text" id="motivoMovimiento" asp-for="MotivoMovimiento" class="form-control" required placeholder="Ej. Pago de garrafón de agua" maxlength="255" />
+                        <label asp-for="MotivoMovimiento" class="form-label">Motivo (Breve descripción)</label>
+                        <input asp-for="MotivoMovimiento" type="text" class="form-control" required placeholder="Ej. Pago de garrafón de agua" maxlength="255" />
                     </div>
+
+                    <!-- HU-03: autorización del encargado. Obligatoria solo para retiros (Salida).
+                         Si quien registra ya es Encargado (o Admin), se deja vacío.
+                         Si trae un folio de autorización aprobada, se pone ahí y no hace falta usuario/clave. -->
+                    @if (!User.IsInRole("Encargado") && !User.IsInRole("Admin"))
+                    {
+                    <div class="p-2 bg-light border rounded">
+                        <small class="fw-bold d-block mb-2">Autorización del encargado <span class="text-muted fw-normal">(solo para retiros)</span></small>
+                        <input type="text" class="form-control form-control-sm mb-1" name="UsuarioEncargado" placeholder="Usuario del encargado" />
+                        <input type="password" class="form-control form-control-sm mb-1" name="ClaveEncargado" placeholder="Clave del encargado" />
+                        <input type="number" class="form-control form-control-sm" name="IdAutorizacion" placeholder="O folio de autorización aprobada" />
+                    </div>
+                    }
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>

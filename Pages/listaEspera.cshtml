@@ -1,5 +1,5 @@
 @page
-@model Proyecto.Pages.ListaEsperaModel
+@model Proyecto.Pages.listaEsperaModel
 @{
     ViewData["Title"] = "Lista de Espera";
 }
@@ -7,46 +7,60 @@
 <div class="container mt-4">
     <h2 class="border-bottom pb-2 mb-4">Lista de Espera del Optometrista</h2>
 
-    @if (TempData["MensajeExito"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
-            <strong>¡Anotado!</strong> @TempData["MensajeExito"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-        </div>
-    }
-    @if (TempData["MensajeError"] != null)
-    {
-        <div class="alert alert-warning alert-dismissible fade show shadow-sm" role="alert">
-            <strong>Retirado.</strong> @TempData["MensajeError"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-        </div>
-    }
-
     <div class="row">
         <!-- Panel de Registro -->
-        <div class="col-md-4 mb-4">
-            <div class="card shadow-sm">
-                <div class="card-header bg-primary text-white">
-                    <h5 class="mb-0">Registrar Llegada</h5>
-                </div>
-                <div class="card-body">
-                    <form method="post" asp-page-handler="Registrar">
-                        <div class="mb-3">
-                            <label class="form-label fw-bold">Nombre del Cliente</label>
-                            <input type="text" class="form-control" asp-for="NombreClienteNuevo"
-                                   placeholder="Ej. Juan Pérez" maxlength="255" required>
-                        </div>
-                        <button type="submit" class="btn btn-primary w-100">Agregar a Fila</button>
-                    </form>
+        @if (!User.IsInRole("Optometrista"))
+        {
+            <div class="col-md-4 mb-4">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">Registrar Llegada</h5>
+                    </div>
+                    <div class="card-body">
+                        <form method="post" asp-page-handler="AgregarTurno" id="formRegistrarLlegada">
+                            <div class="mb-3">
+                                <label asp-for="IdClienteExistente" class="form-label fw-bold">Paciente Registrado</label>
+                                <select asp-for="IdClienteExistente" class="form-select">
+                                    <option value="0">-- Nuevo paciente (capturar abajo) --</option>
+                                    @foreach (var c in Model.ClientesList)
+                                    {
+                                        <option value="@c.IdCliente">@c.Nombre (@(c.Telefono ?? "Sin tel."))</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <hr />
+                            <div class="small text-muted mb-2">O registro rápido de paciente nuevo:</div>
+
+                            <div class="mb-2">
+                                <label asp-for="NuevoNombreCliente" class="form-label fw-bold">Nombre Completo</label>
+                                <input asp-for="NuevoNombreCliente" maxlength="100" class="form-control" />
+                            </div>
+                            <div class="mb-2">
+                                <label asp-for="NuevoTelefonoCliente" class="form-label fw-bold">Teléfono</label>
+                                <input asp-for="NuevoTelefonoCliente" maxlength="20" class="form-control" />
+                            </div>
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" asp-for="AvisoPrivacidad" id="chkAviso" />
+                                <label class="form-check-label" for="chkAviso">Acepta aviso de privacidad</label>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100">Agregar a Fila</button>
+                        </form>
+                    </div>
                 </div>
             </div>
-        </div>
+        }
 
         <!-- Monitor de Turnos -->
-        <div class="col-md-8">
-            <div class="card shadow-sm">
-                <div class="card-header bg-dark text-white">
-                    <h5 class="mb-0">Turnos Activos</h5>
+        <div class="@(User.IsInRole("Optometrista") ? "col-12" : "col-md-8")">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Turnos Activos (@Model.TurnosPendientes.Count)</h5>
+                    @if (User.IsInRole("Optometrista") || User.IsInRole("Encargado"))
+                    {
+                        <a asp-page="/Examen" class="btn btn-success btn-sm">Ir a Examen / Receta</a>
+                    }
                 </div>
                 <div class="card-body p-0">
                     <table class="table table-hover table-striped mb-0 text-center align-middle">
@@ -54,25 +68,24 @@
                             <tr>
                                 <th>#</th>
                                 <th class="text-start">Paciente</th>
+                                <th>Teléfono</th>
                                 <th>Hora</th>
                                 <th>Espera</th>
                                 <th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @if (Model.Turnos != null && Model.Turnos.Any())
+                            @if (Model.TurnosPendientes.Any())
                             {
                                 int contador = 1;
-                                foreach (var turno in Model.Turnos)
+                                foreach (var t in Model.TurnosPendientes)
                                 {
-                                    var tiempoEspera = (DateTime.Now - turno.HoraLlegada).TotalMinutes;
-                                    // Dependiendo de cómo generó EF tu modelo, ajusta "IdClienteNavigation" si es necesario
-                                    var nombreCliente = turno.IdClienteNavigation?.Nombre ?? "Desconocido";
-
+                                    var tiempoEspera = (DateTime.Now - t.HoraLlegada).TotalMinutes;
                                     <tr>
                                         <td><span class="badge bg-secondary fs-6">@contador</span></td>
-                                        <td class="text-start fw-bold">@nombreCliente</td>
-                                        <td>@turno.HoraLlegada.ToString("hh:mm tt")</td>
+                                        <td class="text-start fw-bold">@t.IdClienteNavigation.Nombre</td>
+                                        <td class="small text-muted">@(t.IdClienteNavigation.Telefono ?? "—")</td>
+                                        <td>@t.HoraLlegada.ToString("hh:mm tt")</td>
                                         <td>
                                             @if (tiempoEspera > 20)
                                             {
@@ -85,12 +98,19 @@
                                         </td>
                                         <td>
                                             <div class="d-flex gap-2 justify-content-center">
-                                                <a href="/Examen?idCliente=@turno.IdCliente"
-                                                   class="btn btn-sm btn-success">Llamar a Examen</a>
-                                                
+                                                @if (User.IsInRole("Optometrista") || User.IsInRole("Encargado"))
+                                                {
+                                                    <a asp-page="/Examen" asp-route-idCliente="@t.IdCliente" asp-route-idLista="@t.IdLista" class="btn btn-sm btn-success">Atender Examen</a>
+                                                }
+                                                @if (User.IsInRole("Optometrista") || User.IsInRole("Encargado"))
+                                                {
+                                                    <form method="post" asp-page-handler="MarcarAtendido" class="m-0">
+                                                        <input type="hidden" name="idLista" value="@t.IdLista" />
+                                                        <button type="submit" class="btn btn-sm btn-outline-success">Marcar Atendido</button>
+                                                    </form>
+                                                }
                                                 <form method="post" asp-page-handler="NoAtendido" class="m-0">
-                                                    <!-- Mandamos el idLista real para retirarlo -->
-                                                    <input type="hidden" name="idLista" value="@turno.IdLista" />
+                                                    <input type="hidden" name="idLista" value="@t.IdLista" />
                                                     <button type="submit" class="btn btn-sm btn-outline-danger">Retirar</button>
                                                 </form>
                                             </div>
@@ -102,39 +122,63 @@
                             else
                             {
                                 <tr>
-                                    <td colspan="5" class="py-4 text-muted">No hay pacientes en la fila.</td>
+                                    <td colspan="6" class="py-4 text-muted">No hay pacientes en la fila.</td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
             </div>
-        </div>
-        <!-- ... Aquí terminan tus paneles de arriba ... -->
-    </div> <!-- Cierre del div class="row" superior -->
 
-    <!-- NUEVA SECCIÓN: Tabla de Clientes Existentes -->
+            <div class="card shadow-sm">
+                <div class="card-header bg-white py-3">
+                    <h6 class="fw-bold mb-0">Atendidos Hoy (@Model.TurnosAtendidosHoy.Count)</h6>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Turno</th>
+                                    <th>Paciente</th>
+                                    <th class="pe-3">Hora Llegada</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.TurnosAtendidosHoy.Any())
+                                {
+                                    @foreach (var a in Model.TurnosAtendidosHoy)
+                                    {
+                                        <tr>
+                                            <td class="ps-3">#@a.IdLista</td>
+                                            <td class="small">@a.IdClienteNavigation.Nombre</td>
+                                            <td class="pe-3 small text-muted">@a.HoraLlegada.ToString("HH:mm")</td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="3" class="text-center py-4 text-muted">Nadie atendido todavía hoy.</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla de Clientes Existentes -->
     <div class="row mt-5">
         <div class="col-12">
             <div class="card shadow-sm border-info">
                 <div class="card-header bg-info text-dark d-flex justify-content-between align-items-center">
                     <h5 class="mb-0 fw-bold">Clientes Registrados (Historial)</h5>
-                    <div class="card-header bg-info text-dark d-flex justify-content-between align-items-center">
-    
-                        <!-- NUEVA BARRA DE BÚSQUEDA -->
-                        <form method="get" class="m-0">
-                            <div class="input-group input-group-sm" style="width: 300px;">
-                                <input type="text" class="form-control" asp-for="BuscarCliente"
-                                       placeholder="Nombre o teléfono...">
-                                <button type="submit" class="btn btn-light text-dark border">Buscar</button>
-            
-                                <!-- Botón para limpiar la búsqueda si hay texto escrito -->
-                                @if (!string.IsNullOrEmpty(Model.BuscarCliente))
-                                {
-                                    <a href="/ListaEspera" class="btn btn-danger text-white">X</a>
-                                }
-                            </div>
-                        </form>
+                    <div class="input-group input-group-sm" style="width: 300px;">
+                        <input type="text" class="form-control" id="buscarClienteTabla" placeholder="Nombre o teléfono...">
+                        <button type="button" class="btn btn-light text-dark border" id="btnLimpiarBusquedaCliente" style="display:none;">X</button>
                     </div>
                 </div>
                 <div class="card-body p-0">
@@ -145,43 +189,75 @@
                                     <th class="ps-3">ID</th>
                                     <th>Nombre del Cliente</th>
                                     <th>Teléfono</th>
-                                    <th class="text-center">Acción</th>
+                                    @if (!User.IsInRole("Optometrista"))
+                                    {
+                                        <th class="text-center">Acción</th>
+                                    }
                                 </tr>
                             </thead>
-                            <tbody>
-                                @if (Model.ClientesRegistrados != null && Model.ClientesRegistrados.Any())
+                            <tbody id="tbodyClientesRegistrados">
+                                @if (Model.ClientesList.Any())
                                 {
-                                    @foreach (var cliente in Model.ClientesRegistrados)
+                                    @foreach (var cliente in Model.ClientesList)
                                     {
                                         <tr>
                                             <td class="ps-3 text-muted">#@cliente.IdCliente.ToString("D4")</td>
                                             <td class="fw-bold">@cliente.Nombre</td>
                                             <td>@(string.IsNullOrEmpty(cliente.Telefono) ? "Sin registrar" : cliente.Telefono)</td>
-                                            <td class="text-center">
-                                                <!-- Formulario para mandar a la fila con 1 clic -->
-                                                <form method="post" asp-page-handler="AgregarExistente" class="m-0">
-                                                    <input type="hidden" name="idCliente" value="@cliente.IdCliente" />
-                                                    <button type="submit" class="btn btn-sm btn-outline-primary">
+                                            @if (!User.IsInRole("Optometrista"))
+                                            {
+                                                <td class="text-center">
+                                                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="agregarClienteAFila(@cliente.IdCliente)">
                                                         + Agregar a Fila
                                                     </button>
-                                                </form>
-                                            </td>
+                                                </td>
+                                            }
                                         </tr>
                                     }
                                 }
                                 else
                                 {
                                     <tr>
-                                        <td colspan="4" class="py-4 text-center text-muted">No hay clientes registrados en
-                                            la base de datos aún.</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
+                                        <td colspan="@(User.IsInRole("Optometrista") ? 3 : 4)" class="py-4 text-center text-muted">No hay clientes registrados en la base de datos aún.</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+    // Búsqueda en cliente sobre la tabla de clientes registrados (sin recargar la página).
+    // La v7 no tiene la propiedad BuscarCliente de la original, así que el filtro es en el navegador.
+    (function () {
+        var input = document.getElementById('buscarClienteTabla');
+        var btnLimpiar = document.getElementById('btnLimpiarBusquedaCliente');
+        var tbody = document.getElementById('tbodyClientesRegistrados');
+        if (!input || !tbody) return;
+        function filtrar() {
+            var texto = input.value.trim().toLowerCase();
+            btnLimpiar.style.display = texto ? '' : 'none';
+            var filas = tbody.getElementsByTagName('tr');
+            for (var i = 0; i < filas.length; i++) {
+                var fila = filas[i];
+                fila.style.display = (!texto || fila.textContent.toLowerCase().indexOf(texto) !== -1) ? '' : 'none';
+            }
+        }
+        input.addEventListener('input', filtrar);
+        btnLimpiar.addEventListener('click', function () { input.value = ''; filtrar(); input.focus(); });
+    })();
+
+    // Agrega un cliente existente a la fila usando el formulario de registro (handler AgregarTurno de la v7).
+    // La v7 no tiene el handler AgregarExistente de la original; este botón fija el select y envía ese formulario.
+    function agregarClienteAFila(idCliente) {
+        var select = document.getElementById('IdClienteExistente');
+        var form = document.getElementById('formRegistrarLlegada');
+        if (!select || !form) return;
+        select.value = idCliente;
+        form.submit();
+    }
+</script>

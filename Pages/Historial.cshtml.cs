@@ -1,30 +1,65 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+[Authorize(Roles = "Encargado")]
+public class HistorialModel : PageModel
 {
-    [Authorize(Roles = "Encargado")] // Restringido solo a encargados
-    public class HistorialModel : PageModel
+    private readonly MiApplicationDbContext _context;
+
+    public HistorialModel(MiApplicationDbContext context)
     {
-        private readonly MiApplicationDbContext _context;
+        _context = context;
+    }
 
-        public HistorialModel(MiApplicationDbContext context)
+    public List<CajaTurno> CortesCerrados { get; set; } = new();
+
+    // Filtros, copiados de Empleados: se ligan por GET y se aplican en
+    // el servidor al enviar el formulario (Buscar / Aplicar Filtros).
+    [BindProperty(SupportsGet = true)]
+    public string? BuscarEmpleado { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string? FiltroDiferencia { get; set; }
+
+    public bool HayFiltrosActivos =>
+        !string.IsNullOrWhiteSpace(BuscarEmpleado) ||
+        (!string.IsNullOrWhiteSpace(FiltroDiferencia) && FiltroDiferencia != "todas");
+
+    public async Task OnGetAsync()
+    {
+        // Trae todos los turnos cerrados, incluyendo el nombre del empleado
+        var query = _context.CajaTurno
+            .AsNoTracking()
+            .Include(c => c.IdEmpleadoNavigation)
+            .Where(c => c.Estado == "Cerrada");
+
+        if (!string.IsNullOrWhiteSpace(BuscarEmpleado))
         {
-            _context = context;
+            var texto = BuscarEmpleado.Trim();
+            query = query.Where(c => c.IdEmpleadoNavigation.Nombre.Contains(texto));
+        }
+        if (!string.IsNullOrWhiteSpace(FiltroDiferencia) && FiltroDiferencia != "todas")
+        {
+            query = FiltroDiferencia switch
+            {
+                "cuadrada" => query.Where(c => c.Diferencia == 0 || c.Diferencia == null),
+                "sobrante" => query.Where(c => c.Diferencia > 0),
+                "faltante" => query.Where(c => c.Diferencia < 0),
+                _ => query
+            };
         }
 
-        public List<CajaTurno> Cortes { get; set; } = new();
-
-        public async Task OnGetAsync()
-        {
-            // Trae todos los turnos cerrados, incluyendo el nombre del empleado
-            Cortes = await _context.CajaTurno
-                .Include(c => c.IdEmpleadoNavigation)
-                .Where(c => c.Estado == "Cerrada")
-                .OrderByDescending(c => c.FechaCierre)
-                .ToListAsync();
-        }
+        CortesCerrados = await query
+            .OrderByDescending(c => c.FechaCierre)
+            .Take(100)
+            .ToListAsync();
     }
 }

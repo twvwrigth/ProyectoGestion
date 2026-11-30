@@ -1,4 +1,10 @@
-﻿<!DOCTYPE html>
+﻿﻿@using System.Security.Claims
+@{
+    // SCRUM-3: página actual (para marcar el enlace activo) y rol del usuario (barra superior).
+    var paginaActual = (ViewContext.RouteData.Values["page"]?.ToString() ?? "").ToLowerInvariant();
+    var rolActual = User.FindFirst(ClaimTypes.Role)?.Value ?? "Sin rol";
+}
+<!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="utf-8" />
@@ -8,9 +14,15 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/Proyecto.styles.css" asp-append-version="true" />
+    <link rel="icon" href="~/favicon.ico" asp-append-version="true" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    @* SweetAlert2 global: lo usan los toasts de éxito (ver _ToastExito) y
+       las alertas de Cotización. Antes solo lo cargaba Cotización. *@
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
 </head>
-<body>
+<body class="@(User.Identity!.IsAuthenticated ? "" : "sin-menu")">
+    @if (User.Identity!.IsAuthenticated)
+    {
     <header>
         <!-- Cabecera de la aplicación -->
         <nav class="navbar navbar-light bg-white border-bottom box-shadow">
@@ -19,32 +31,34 @@
                 <!-- EL BOTÓN HAMBURGUESA SOLO APARECE SI EL USUARIO YA INICIÓ SESIÓN -->
                 @if (User.Identity!.IsAuthenticated)
                 {
-                    <button class="navbar-toggler border-0 shadow-none me-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#menuLateral" aria-controls="menuLateral" aria-label="Toggle navigation">
+                    <button class="navbar-toggler border-0 shadow-none me-2 d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#menuLateral" aria-controls="menuLateral" aria-label="Toggle navigation">
                         <span class="navbar-toggler-icon"></span>
                     </button>
                 }
 
-                <!-- Logotipo principal de la Óptica -->
-                <a class="navbar-brand d-flex align-items-center fw-bold text-primary mb-0" asp-area="" asp-page="/Index">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" class="bi bi-eyeglasses me-2" viewBox="0 0 16 16">
-                        <path d="M4 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4m2.625.547a3 3 0 0 0-5.584.953H.5a.5.5 0 0 0 0 1h.541A3 3 0 0 0 7 8a1 1 0 0 1 2 0 3 3 0 0 0 5.959.5h.541a.5.5 0 0 0 0-1h-.541a3 3 0 0 0-5.584-.953 2 2 0 0 0-2.75 0zM3 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0m10 0a1 1 0 1 0 2 0 1 1 0 0 0-2 0"/>
-                    </svg>
-                    Óptica
-                </a>
+                <!-- Usuario logueado visible en la barra superior (SCRUM-3) -->
+                @if (User.Identity!.IsAuthenticated)
+                {
+                    <span class="ms-auto d-flex align-items-center text-secondary small">
+                        <i class="bi bi-person-circle fs-5 me-2"></i>
+                        <span class="fw-medium text-dark text-truncate">@User.Identity.Name</span>
+                        <span class="badge rounded-pill bg-primary-subtle text-primary border ms-2">@rolActual</span>
+                    </span>
+                }
 
             </div>
         </nav>
     </header>
+    }
 
     <!-- Estructura del Menú Lateral Plegable -->
-    <div class="offcanvas offcanvas-start shadow" tabindex="-1" id="menuLateral" aria-labelledby="menuLateralLabel">
+    @if (User.Identity!.IsAuthenticated)
+    {
+    <div class="offcanvas offcanvas-start shadow" tabindex="-1" id="menuLateral">
         <div class="offcanvas-header border-bottom">
-            <h5 class="offcanvas-title d-flex align-items-center fw-bold text-primary mb-0" id="menuLateralLabel">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" class="bi bi-eyeglasses me-2" viewBox="0 0 16 16">
-                    <path d="M4 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4m2.625.547a3 3 0 0 0-5.584.953H.5a.5.5 0 0 0 0 1h.541A3 3 0 0 0 7 8a1 1 0 0 1 2 0 3 3 0 0 0 5.959.5h.541a.5.5 0 0 0 0-1h-.541a3 3 0 0 0-5.584-.953 2 2 0 0 0-2.75 0zM3 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0m10 0a1 1 0 1 0 2 0 1 1 0 0 0-2 0"/>
-                </svg>
-                Óptica
-            </h5>
+            <button type="button" id="btnMenuColapsar" class="btn btn-sm btn-outline-secondary border-0 d-none d-lg-inline-flex align-items-center" aria-label="Contraer menú">
+                <i class="bi bi-chevron-left"></i>
+            </button>
             <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
         </div>
         
@@ -52,19 +66,51 @@
             <ul class="navbar-nav flex-grow-1 p-3">
                 @if (User.Identity!.IsAuthenticated)
                 {
-                    @if (User.IsInRole("Encargado"))
+                    @if (User.IsInRole("Encargado") || User.IsInRole("Vendedor"))
                     {
+                        <li class="menu-seccion px-3 mt-2 mb-1">Ventas</li>
+                        @if (User.IsInRole("Encargado") || User.IsInRole("Vendedor"))
+                        {
+                            <li class="nav-item mb-1">
+                                <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/cotizacion" ? "active" : "")" asp-area="" asp-page="/cotizacion">
+                                    <i class="bi bi-file-earmark-text me-2 text-secondary"></i> Cotización
+                                </a>
+                            </li>
+                            <li class="nav-item mb-1">
+                                <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/venta-cobroexamen" ? "active" : "")" asp-area="" asp-page="/Venta-CobroExamen">
+                                    <i class="bi bi-receipt me-2 text-secondary"></i> Ventas
+                                </a>
+                            </li>
+                        }
+                        <!-- HU-03: devoluciones / reembolsos -->
                         <li class="nav-item mb-1">
-                            <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/GestionDeEmpleados">
-                                <i class="bi bi-people me-2 text-secondary"></i> Gestión de empleados
+                            <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/devoluciones" ? "active" : "")" asp-area="" asp-page="/Devoluciones">
+                                <i class="bi bi-arrow-counterclockwise me-2 text-secondary"></i> Devoluciones
                             </a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/PreciosReglasPromociones">
-                                <i class="bi bi-tags me-2 text-secondary"></i> Precios y promociones
+                            <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/tableropedidos" ? "active" : "")" asp-area="" asp-page="/TableroPedidos">
+                                <i class="bi bi-kanban me-2 text-secondary"></i> Pedidos
+                            </a>
+                        </li>
+                        @* SCRUM-23 HU-17: Reparaciones (Encargado/Vendedor) *@
+                        <li class="nav-item mb-1">
+                            <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/reparaciones" ? "active" : "")" asp-area="" asp-page="/Reparaciones">
+                                <i class="bi bi-wrench me-2 text-secondary"></i> Reparaciones
+                            </a>
+                        </li>
+                    }
+
+                    @if (User.IsInRole("Encargado") || User.IsInRole("Vendedor") || User.IsInRole("Optometrista"))
+                    {
+                        <li class="menu-seccion px-3 mt-2 mb-1">Clientes</li>
+                        <li class="nav-item mb-1">
+                            <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/gestiondeclientes" ? "active" : "")" asp-area="" asp-page="/GestionDeClientes">
+                                <i class="bi bi-person-lines-fill me-2 text-secondary"></i> Clientes
                             </a>
                         </li>
                         <li class="nav-item mb-1">
+<<<<<<< HEAD
                             <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/GestionDeLaboratorios">
                                 <i class="bi bi-building me-2 text-secondary"></i> Gestión de laboratorios
                             </a>
@@ -92,44 +138,85 @@
                         <li class="nav-item mb-1">
                             <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/Venta-CobroExamen">
                                 <i class="bi bi-receipt me-2 text-secondary"></i> Venta de Mostrador y Cobro de Examen
+=======
+                            <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/listaespera" ? "active" : "")" asp-area="" asp-page="/listaEspera">
+                                <i class="bi bi-list-ol me-2 text-secondary"></i> Lista de espera
+>>>>>>> 2845a1ad094130d6fc0de2d528a77d84ca2563c0
                             </a>
                         </li>
                     }
 
                     @if (User.IsInRole("Encargado") || User.IsInRole("Vendedor"))
                     {
-                        @if (User.IsInRole("Encargado"))
-                        {
-                            <li><hr class="dropdown-divider my-2"></li>
-                        }
+                        <li class="menu-seccion px-3 mt-2 mb-1">Caja</li>
                         <li class="nav-item mb-1">
-                            <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/catalogo">
-                                <i class="bi bi-grid me-2 text-secondary"></i> Catálogo
-                            </a>
-                        </li>
-                        <li class="nav-item mb-1">
-                            <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/GestionDeClientes">
-                                <i class="bi bi-person-lines-fill me-2 text-secondary"></i> Clientes
-                            </a>
-                        </li>
-                        <li class="nav-item mb-1">
-                            <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/listaEspera">
-                                <i class="bi bi-list-ol me-2 text-secondary"></i> Lista de espera
-                            </a>
-                        </li>
-                        <li class="nav-item mb-1">
-                            <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/Index">
+                            <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/index" ? "active" : "")" asp-area="" asp-page="/Index">
                                 <i class="bi bi-cash-coin me-2 text-secondary"></i> Caja
                             </a>
                         </li>
+                        @if (User.IsInRole("Encargado"))
+                        {
+                            <li class="nav-item mb-1">
+                                <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/historial" ? "active" : "")" asp-area="" asp-page="/Historial">
+                                    <i class="bi bi-clock-history me-2 text-secondary"></i> Historial
+                                </a>
+                            </li>
+                        }
+                    }
+
+                    @if (User.IsInRole("Encargado") || User.IsInRole("Laboratorista"))
+                    {
+                        <li class="menu-seccion px-3 mt-2 mb-1">Laboratorio</li>
                         <li class="nav-item mb-1">
-                            <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/TableroPedidos">
-                                <i class="bi bi-kanban me-2 text-secondary"></i> Tablero de Pedidos
+                            <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/trabajolaboratorista" ? "active" : "")" asp-area="" asp-page="/TrabajoLaboratorista">
+                                <i class="bi bi-eyeglasses me-2 text-secondary"></i> Laboratorio
                             </a>
                         </li>
+                    }
+
+                    @if (User.IsInRole("Encargado") || User.IsInRole("Vendedor"))
+                    {
+                        <li class="menu-seccion px-3 mt-2 mb-1">Administración</li>
+                        @if (User.IsInRole("Encargado"))
+                        {
+                            <li class="nav-item mb-1">
+                                <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/gestiondeempleados" ? "active" : "")" asp-area="" asp-page="/GestionDeEmpleados">
+                                    <i class="bi bi-people me-2 text-secondary"></i> Empleados
+                                </a>
+                            </li>
+                            <li class="nav-item mb-1">
+                                <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/gestiondelaboratorios" ? "active" : "")" asp-area="" asp-page="/GestionDeLaboratorios">
+                                    <i class="bi bi-building me-2 text-secondary"></i> Laboratorios
+                                </a>
+                            </li>
+                            <li class="nav-item mb-1">
+                                <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/preciosreglaspromociones" ? "active" : "")" asp-area="" asp-page="/PreciosReglasPromociones">
+                                    <i class="bi bi-tags me-2 text-secondary"></i> Precios
+                                </a>
+                            </li>
+                        }
                         <li class="nav-item mb-1">
-                            <a class="nav-link text-dark fw-medium px-3 rounded" asp-area="" asp-page="/TrabajoLaboratorista">
-                                <i class="bi bi-eyeglasses me-2 text-secondary"></i> Trabajo Laboratorista
+                            <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/catalogo" ? "active" : "")" asp-area="" asp-page="/catalogo">
+                                <i class="bi bi-grid me-2 text-secondary"></i> Catálogo
+                            </a>
+                        </li>
+                    }
+
+                    @if (User.IsInRole("Encargado") || User.IsInRole("Vendedor"))
+                    {
+                        <!-- HU-03: autorizaciones pendientes y bitácora -->
+                        <li class="menu-seccion px-3 mt-2 mb-1">Autorizaciones</li>
+                        @if (User.IsInRole("Encargado"))
+                        {
+                            <li class="nav-item mb-1">
+                                <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/autorizaciones" ? "active" : "")" asp-area="" asp-page="/Autorizaciones">
+                                    <i class="bi bi-shield-check me-2 text-secondary"></i> Solicitudes pendientes
+                                </a>
+                            </li>
+                        }
+                        <li class="nav-item mb-1">
+                            <a class="nav-link text-dark fw-medium px-3 rounded @(paginaActual == "/bitacora" ? "active" : "")" asp-area="" asp-page="/Bitacora">
+                                <i class="bi bi-journal-text me-2 text-secondary"></i> Bitácora
                             </a>
                         </li>
                     }
@@ -137,7 +224,7 @@
             </ul>
             
             <!-- Pie de página del menú -->
-            <div class="mt-auto p-3 border-top bg-light">
+            <div class="menu-pie mt-auto p-3 border-top bg-light">
                 @if (User.Identity!.IsAuthenticated)
                 {
                     <div class="d-flex align-items-center mb-3">
@@ -161,10 +248,18 @@
             </div>
         </div>
     </div>
+    }
 
     <!-- Contenedor Principal de la vista -->
     <div class="main-wrapper container-fluid px-0">
         <main role="main" class="cuerpo">
+            @if (TempData["ErrorMessage"] != null)
+            {
+                <div class="alert alert-danger alert-dismissible fade show m-3 mb-0" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["ErrorMessage"]
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
             @RenderBody()
         </main>
     </div>
@@ -175,5 +270,9 @@
     <script src="~/js/site.js" asp-append-version="true"></script>
 
     @await RenderSectionAsync("Scripts", required: false)
+
+    @* SweetAlert2 (antes solo en Cotización) + toast de éxito global. *@
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <partial name="_ToastExito" />
 </body>
 </html>

@@ -1,7 +1,101 @@
 @model Proyecto.Pages.TableroPedidosModel
 
+<!-- Modal Actualizar Estado Pedido -->
+<div class="modal fade" id="modalEstadoPedido" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" asp-page-handler="CambiarEstado">
+                <input type="hidden" asp-for="FolioPedido" id="inpFolioEstadoPed" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Actualizar Pedido #<span id="lblFolioEstadoPed"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="mb-3">
+                        <label asp-for="NuevoEstado" class="form-label fw-semibold">Nuevo Estado *</label>
+                        <select asp-for="NuevoEstado" id="selNuevoEstadoPed" class="form-select form-select-sm">
+                            <option value="Registrado">Registrado</option>
+                            <option value="En laboratorio">En laboratorio</option>
+                            <option value="En proceso">En proceso</option>
+                            <option value="En control de calidad">En control de calidad</option>
+                            <option value="Con incidencia">Con incidencia (indica el motivo en la nota)</option>
+                            <option value="Terminado">Terminado</option>
+                            <option value="Recibido en óptica">Recibido en óptica (Calidad OK)</option>
+                            <option value="Listo para entrega">Listo para entrega</option>
+                            <option value="Entregado">Entregado al cliente (Requiere saldo $0.00)</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label asp-for="Comentario" class="form-label fw-semibold">Nota de Seguimiento</label>
+                        <input asp-for="Comentario" id="inpComentarioPed" maxlength="200" class="form-control form-control-sm" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Estado</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cancelar Pedido -->
+<div class="modal fade" id="modalCancelarPedido" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" asp-page-handler="CancelarPedido">
+                <input type="hidden" asp-for="FolioPedido" id="inpFolioCancPed" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-danger">Cancelar Pedido #<span id="lblFolioCancPed"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body small">
+                    <div id="notaAutorizacionCancPed" class="alert alert-success py-2 small mb-3 d-none"></div>
+                    <div class="mb-3">
+                        <label asp-for="MotivoCancelacion" class="form-label fw-semibold">Motivo de Cancelación *</label>
+                        <textarea asp-for="MotivoCancelacion" id="txtMotivoCancPed" rows="2" maxlength="200" class="form-control form-control-sm" required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="MontoDevolver" class="form-label fw-semibold">Monto a devolver del anticipo</label>
+                        <input asp-for="MontoDevolver" id="inpMontoDevolverCancPed" type="number" step="0.01" min="0" class="form-control form-control-sm" />
+                        <small class="text-muted">Anticipo pagado: <strong id="lblAnticipoCancPed">$0.00</strong>. Si eres vendedor, esto es solo tu propuesta: el encargado decide el monto final al aprobar. Si eres encargado, este es el monto que se devolverá.</small>
+                    </div>
+                    @if (!User.IsInRole("Encargado"))
+                    {
+                        <div class="p-2 bg-warning-subtle border rounded">
+                            <div class="fw-bold mb-1">Autorización de Encargado</div>
+                            <div class="row g-1 mb-1">
+                                <div class="col-6">
+                                    <input asp-for="EncargadoUsuario" class="form-control form-control-sm" placeholder="Usuario Encargado" />
+                                </div>
+                                <div class="col-6">
+                                    <input asp-for="EncargadoContrasena" type="password" class="form-control form-control-sm" placeholder="Contraseña" />
+                                </div>
+                            </div>
+                            <input asp-for="IdAutorizacionAprobada" type="number" class="form-control form-control-sm" placeholder="O Folio Autorización Previa" />
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="submit" class="btn btn-danger">Confirmar Cancelación</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modales de historial por pedido (acciones HU-16: Recibir, Aviso
+     WhatsApp, Entregar / liquidar en caja, Incidencia; la cancelación
+     usa el modal compartido de arriba, con motivo obligatorio y
+     autorización.) -->
 @foreach (var p in Model.PedidosList)
 {
+    var telWa = new string(((p.Telefono ?? p.IdClienteNavigation?.Telefono) ?? "").Where(char.IsDigit).ToArray());
+    if (!telWa.StartsWith("52") && telWa.Length == 10) { telWa = "52" + telWa; }
+    var msgWa = $"Hola {p.IdClienteNavigation?.Nombre ?? "Cliente"}, te saludamos de la óptica. Tu pedido #{p.FolioPedido} ya está listo para recoger. " +
+        (p.SaldoPendiente > 0 ? $"Tu saldo pendiente es de ${p.SaldoPendiente:0.00}. ¡Te esperamos!" : "Tu pedido está totalmente pagado. ¡Te esperamos!");
+    var urlWa = $"https://wa.me/{telWa}?text={Uri.EscapeDataString(msgWa)}";
     <div class="modal fade" id="modalHistorial_@p.FolioPedido" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-scrollable modal-lg">
             <div class="modal-content border-0 shadow">
@@ -9,106 +103,115 @@
                     <h5 class="modal-title fw-bold">Gestión y Seguimiento del Pedido #@p.FolioPedido</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                
+
                 <div class="modal-body">
-                    
-                    <!-- SECCIÓN DE ACCIONES HU-16 (Recepción, Aviso y Entrega) -->
+
+                    <!-- SECCIÓN DE ACCIONES -->
                     <div class="card bg-light border-0 p-3 mb-4">
                         <h6 class="fw-bold text-secondary mb-3">Acciones de la Orden</h6>
                         <div class="d-flex flex-wrap gap-2">
-
-                            <!-- BOTÓN 1: Recibir de fábrica (Solo aparece si viene del taller) -->
-                            @if (p.Estado == "Enviado a laboratorio" || p.Estado == "En proceso" || p.Estado == "Terminado")
+                            @if (p.Estado != "Entregado" && p.Estado != "Cancelado")
                             {
-                                <form method="post" asp-page-handler="RecibirOk" asp-route-id="@p.FolioPedido" class="d-inline">
-                                    <button type="submit" class="btn btn-success btn-sm">✅ Recibir (Calidad OK)</button>
-                                </form>
-
-                                <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="collapse"
-                                        data-bs-target="#formIncidencia_@p.FolioPedido">
-                                    ⚠️ Registrar Incidencia
+                                <button type="button" class="btn btn-primary btn-sm" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#modalEstadoPedido" data-folio="@p.FolioPedido" data-estado="@p.Estado">
+                                    Actualizar Estado
                                 </button>
-                            }
-
-                            <!-- BOTÓN 2: Enviar Aviso WhatsApp (Disponible cuando ya se recibió en óptica) -->
-                            @if (p.Estado == "Recibido en óptica" || p.Estado == "Listo para entrega")
-                            {
-                                <form method="post" asp-page-handler="AvisarCliente" asp-route-id="@p.FolioPedido"
-                                      target="_blank" class="d-inline">
-                                    <button type="submit" class="btn btn-outline-success btn-sm">
-                                        💬 Enviar Aviso WhatsApp
-                                    </button>
-                                </form>
-                            }
-
-                            <!-- BOTÓN 3: Entregar (Con candado de saldo > $0) -->
-                            <form method="post" asp-page-handler="Entregar" asp-route-id="@p.FolioPedido" class="d-inline">
-                                @if (p.SaldoPendiente > 0)
+                                @if (p.Estado == "Terminado")
                                 {
-                                    <button type="submit" class="btn btn-secondary btn-sm" disabled
-                                            title="Tiene saldo pendiente, no se puede entregar">
-                                        📦 Marcar como Entregado ($ > 0)
-                                    </button>
+                                    <form method="post" asp-page-handler="CambiarEstado" class="d-inline">
+                                        <input type="hidden" name="FolioPedido" value="@p.FolioPedido" />
+                                        <input type="hidden" name="NuevoEstado" value="Recibido en óptica" />
+                                        <input type="hidden" name="Comentario" value="Recibido físicamente en óptica (calidad OK)." />
+                                        <button type="submit" class="btn btn-success btn-sm">✅ Recibir (Calidad OK)</button>
+                                    </form>
                                 }
-                                else
+                                @if ((p.Estado == "Recibido en óptica" || p.Estado == "Listo para entrega") && !string.IsNullOrWhiteSpace(p.Telefono ?? p.IdClienteNavigation?.Telefono))
                                 {
-                                    <button type="submit" class="btn btn-primary btn-sm">
-                                        📦 Marcar como Entregado
-                                    </button>
+                                    <a class="btn btn-outline-success btn-sm" target="_blank" href="@urlWa">💬 Enviar Aviso WhatsApp</a>
                                 }
-                            </form>
-                        </div>
-
-                        <!-- Formulario oculto para registrar incidencia con motivo -->
-                        <div class="collapse mt-3" id="formIncidencia_@p.FolioPedido">
-                            <form method="post" asp-page-handler="RegistrarIncidencia" asp-route-id="@p.FolioPedido"
-                                  class="p-3 bg-white rounded border">
-                                <label class="form-label small fw-bold text-danger">Motivo del defecto / incidencia:</label>
-                                <textarea name="motivoIncidencia" class="form-control form-control-sm mb-2" rows="2"
-                                          placeholder="Describa el defecto de fábrica..." required></textarea>
-                                <button type="submit" class="btn btn-danger btn-sm">Confirmar Devolución a
-                                    Laboratorio</button>
-                                </form>
-                            </div>
-                        </div>
-
-                        <!-- Alertas visuales dentro del modal si hay errores o avisos -->
-                        @if (TempData["ErrorEntrega"] != null)
-                        {
-                            <div class="alert alert-danger small py-2">@TempData["ErrorEntrega"]</div>
-                        }
-
-                        <!-- HISTORIAL DE CAMBIOS (Lo que ya tenía Iker) -->
-                        <h6 class="fw-bold text-secondary mb-2">Historial de Estados</h6>
-                        <ul class="list-group list-group-flush border rounded">
-                            @if (p.HistorialPedidos != null && p.HistorialPedidos.Any())
-                            {
-                                @foreach (var h in p.HistorialPedidos.OrderByDescending(x => x.FechaCambio))
+                                @if (p.Estado == "Listo para entrega")
                                 {
-                                    <li class="list-group-item p-3">
-                                        <div class="d-flex justify-content-between w-100 mb-1">
-                                            <strong class="text-primary">@h.Estado</strong>
-                                            <small class="text-muted">@h.FechaCambio.ToString("dd/MM/yyyy HH:mm")</small>
-                                        </div>
-                                        <p class="mb-1 small">Actualizado por: <span
-                                            class="fw-medium">@h.IdEmpleadoNavigation?.Nombre</span></p>
-                                            @if (!string.IsNullOrEmpty(h.Comentario))
-                                            {
-                                                <div class="alert alert-warning small p-2 mt-2 mb-0">
-                                                    <strong>Comentario:</strong> @h.Comentario
-                                                </div>
-                                            }
-                                        </li>
+                                    @if (p.SaldoPendiente > 0)
+                                    {
+                                        <a class="btn btn-secondary btn-sm" href="/Index?folioPedido=@p.FolioPedido" title="Tiene saldo pendiente, se liquida en caja">📦 Pagar saldo y entregar</a>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-page-handler="CambiarEstado" class="d-inline">
+                                            <input type="hidden" name="FolioPedido" value="@p.FolioPedido" />
+                                            <input type="hidden" name="NuevoEstado" value="Entregado" />
+                                            <button type="submit" class="btn btn-primary btn-sm">📦 Marcar como Entregado</button>
+                                        </form>
                                     }
                                 }
-                        else
+                                @if (p.Estado == "En laboratorio" || p.Estado == "En control de calidad" || p.Estado == "En proceso" || p.Estado == "Terminado")
                                 {
-                                    <li class="list-group-item text-center text-muted p-4">No hay historial registrado.</li>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="collapse"
+                                            data-bs-target="#formIncidencia_@p.FolioPedido">
+                                        ⚠️ Registrar Incidencia
+                                    </button>
                                 }
-                            </ul>
-
+                                @if (User.IsInRole("Encargado") || User.IsInRole("Vendedor"))
+                                {
+                                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#modalCancelarPedido" data-folio="@p.FolioPedido" data-anticipo="@((p.AnticipoTotal ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture))">
+                                        ❌ Cancelar pedido
+                                    </button>
+                                }
+                            }
+                            else if (p.Estado == "Entregado" && p.FechaEntregaReal.HasValue)
+                            {
+                                <span class="text-success small fw-medium">✅ Entregado el @p.FechaEntregaReal.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted small">El pedido está "@p.Estado" y ya no admite cambios.</span>
+                            }
                         </div>
+
+                        @if (p.Estado == "En laboratorio" || p.Estado == "En control de calidad" || p.Estado == "En proceso" || p.Estado == "Terminado")
+                        {
+                            <div class="collapse mt-3" id="formIncidencia_@p.FolioPedido">
+                                <form method="post" asp-page-handler="CambiarEstado" class="p-3 bg-white rounded border">
+                                    <input type="hidden" name="FolioPedido" value="@p.FolioPedido" />
+                                    <input type="hidden" name="NuevoEstado" value="Con incidencia" />
+                                    <label class="form-label small fw-bold text-danger">Motivo de la incidencia:</label>
+                                    <textarea name="Comentario" class="form-control form-control-sm mb-2" rows="2"
+                                              placeholder="Describa el defecto..." required></textarea>
+                                    <button type="submit" class="btn btn-danger btn-sm">Confirmar Devolución a Laboratorio</button>
+                                </form>
+                            </div>
+                        }
                     </div>
+
+                    <!-- HISTORIAL DE CAMBIOS -->
+                    <h6 class="fw-bold text-secondary mb-2">Historial de Estados</h6>
+                    <ul class="list-group list-group-flush border rounded">
+                        @if (p.HistorialPedidos != null && p.HistorialPedidos.Any())
+                        {
+                            @foreach (var h in p.HistorialPedidos.OrderByDescending(x => x.FechaCambio))
+                            {
+                                <li class="list-group-item p-3">
+                                    <div class="d-flex justify-content-between w-100 mb-1">
+                                        <strong class="text-primary">@h.Estado</strong>
+                                        <small class="text-muted">@h.FechaCambio.ToString("dd/MM/yyyy HH:mm")</small>
+                                    </div>
+                                    <p class="mb-1 small">Actualizado por: <span class="fw-medium">@(h.IdEmpleadoNavigation?.Nombre ?? $"Empleado #{h.IdEmpleado}")</span></p>
+                                    @if (!string.IsNullOrEmpty(h.Comentario))
+                                    {
+                                        <div class="alert alert-warning small p-2 mt-2 mb-0">
+                                            <strong>Comentario:</strong> @h.Comentario
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        }
+                        else
+                        {
+                            <li class="list-group-item text-center text-muted p-4">No hay historial registrado.</li>
+                        }
+                    </ul>
+
                 </div>
             </div>
-        }
+        </div>
+    </div>
+}

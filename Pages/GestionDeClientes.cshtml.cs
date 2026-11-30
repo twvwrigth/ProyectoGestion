@@ -1,105 +1,132 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Proyecto.Models;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Linq;
+using System.Threading.Tasks;
 
-namespace Proyecto.Pages
+namespace Proyecto.Pages;
+
+[Authorize(Roles = "Encargado,Vendedor,Optometrista")]
+public class GestionDeClientesModel : PageModel
 {
-    public class GestionDeClientesModel : PageModel
+    private readonly MiApplicationDbContext _context;
+
+    public GestionDeClientesModel(MiApplicationDbContext context)
     {
-        private readonly MiApplicationDbContext _context;
+        _context = context;
+    }
 
-        public GestionDeClientesModel(MiApplicationDbContext context)
+    public List<Cliente> ClientesList { get; set; } = new();
+
+    [BindProperty(SupportsGet = true)] public string? Buscar { get; set; }
+
+    [BindProperty] [Required] public string Nombre { get; set; } = string.Empty;
+    [BindProperty] public string? Telefono { get; set; }
+    [BindProperty] public bool AvisoPrivacidad { get; set; }
+
+    [BindProperty] public int EditId { get; set; }
+    [BindProperty] [Required] public string EditNombre { get; set; } = string.Empty;
+    [BindProperty] public string? EditTelefono { get; set; }
+    [BindProperty] public bool EditAvisoPrivacidad { get; set; }
+
+    public async Task OnGetAsync()
+    {
+        var query = _context.Clientes
+            .AsNoTracking()
+            .Include(c => c.Receta)
+            .Include(c => c.Pedidos)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(Buscar))
         {
-            _context = context;
+            string b = Buscar.Trim().ToLower();
+            // G1: búsqueda por ID ("CLI-000001" o numérico) además de nombre y teléfono.
+            string terminoId = Buscar.Trim().StartsWith("CLI-", StringComparison.OrdinalIgnoreCase)
+                ? Buscar.Trim()[4..]
+                : Buscar.Trim();
+            int? idBusqueda = int.TryParse(terminoId, out int idParsed) ? idParsed : null;
+            query = query.Where(c => c.Nombre.ToLower().Contains(b) || (c.Telefono != null && c.Telefono.Contains(b))
+                || (idBusqueda.HasValue && c.IdCliente == idBusqueda.Value));
         }
 
-        public IList<Cliente> Clientes { get; set; } = new List<Cliente>();
+        ClientesList = await query
+            .OrderBy(c => c.Nombre)
+            .Take(150)
+            .ToListAsync();
+    }
 
-        // Propiedad para enlazar la barra de búsqueda en la vista
-        [BindProperty(SupportsGet = true)]
-        public string? TerminoBusqueda { get; set; }
-
-        public async Task OnGetAsync()
+    public async Task<IActionResult> OnPostCrearAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Nombre))
         {
-            var query = _context.Clientes.AsQueryable();
-
-            if (!string.IsNullOrWhiteSpace(TerminoBusqueda))
-            {
-                string busqueda = TerminoBusqueda.Trim();
-                query = query.Where(c => EF.Functions.Like(c.Nombre, $"%{busqueda}%") ||
-                                         (c.Telefono != null && EF.Functions.Like(c.Telefono, $"%{busqueda}%")));
-            }
-
-            Clientes = await query.OrderBy(c => c.Nombre).ToListAsync();
-        }
-
-        public async Task<IActionResult> OnPostCrearAsync(Cliente nuevoCliente)
-        {
-            if (nuevoCliente != null)
-            {
-                // Criterio 1: El teléfono es opcional, pero si se ingresa debe tener 10 dígitos
-                if (!string.IsNullOrWhiteSpace(nuevoCliente.Telefono))
-                {
-                    nuevoCliente.Telefono = nuevoCliente.Telefono.Trim();
-                    if (nuevoCliente.Telefono.Length != 10 || !nuevoCliente.Telefono.All(char.IsDigit))
-                    {
-                        ModelState.AddModelError("Telefono", "El teléfono debe tener exactamente 10 dígitos.");
-                        await OnGetAsync();
-                        return Page();
-                    }
-
-                    // Criterio 2: Validar si el teléfono ya existe para evitar duplicados
-                    var clienteExistente = await _context.Clientes
-                        .FirstOrDefaultAsync(c => c.Telefono == nuevoCliente.Telefono);
-
-                    if (clienteExistente != null)
-                    {
-                        TempData["MensajeDuplicado"] = $"El teléfono {nuevoCliente.Telefono} ya pertenece al cliente '{clienteExistente.Nombre}'. Te redirigimos a su ficha para evitar registros duplicados.";
-
-                        return RedirectToPage("/Clientes/Detalle", new { id = clienteExistente.IdCliente });
-                    }
-                }
-
-                _context.Clientes.Add(nuevoCliente);
-                await _context.SaveChangesAsync();
-
-                // Alerta verde de confirmación al crear
-                TempData["MensajeUsuarioCreado"] = $"¡Cliente '{nuevoCliente.Nombre}' registrado exitosamente!";
-            }
+            TempData["ErrorMessage"] = "El nombre del paciente es obligatorio.";
             return RedirectToPage();
         }
 
-        public async Task<IActionResult> OnPostEditarAsync(Cliente clienteEditado)
+        // G2: el teléfono es opcional, pero si se captura debe tener exactamente 10 dígitos.
+        if (!string.IsNullOrWhiteSpace(Telefono))
         {
-            if (clienteEditado != null)
+            Telefono = Telefono.Trim();
+            if (Telefono.Length != 10 || !Telefono.All(char.IsDigit))
             {
-                var cliente = await _context.Clientes.FindAsync(clienteEditado.IdCliente);
-                if (cliente != null)
-                {
-                    // Validar formato de teléfono al editar (si se ingresó uno)
-                    if (!string.IsNullOrWhiteSpace(clienteEditado.Telefono))
-                    {
-                        clienteEditado.Telefono = clienteEditado.Telefono.Trim();
-                        if (clienteEditado.Telefono.Length != 10 || !clienteEditado.Telefono.All(char.IsDigit))
-                        {
-                            ModelState.AddModelError("Telefono", "El teléfono debe tener exactamente 10 dígitos.");
-                            await OnGetAsync();
-                            return Page();
-                        }
-                    }
-
-                    cliente.Nombre = clienteEditado.Nombre.Trim();
-                    cliente.Telefono = string.IsNullOrWhiteSpace(clienteEditado.Telefono) ? null : clienteEditado.Telefono.Trim();
-                    cliente.AvisoPrivacidad = clienteEditado.AvisoPrivacidad;
-
-                    await _context.SaveChangesAsync();
-
-                    // 🟢 Mensaje verde de éxito al actualizar datos
-                    TempData["MensajeUsuarioCreado"] = $"¡Los datos del cliente '{cliente.Nombre}' se actualizaron correctamente!";
-                }
+                TempData["ErrorMessage"] = "El teléfono debe tener exactamente 10 dígitos.";
+                return RedirectToPage();
             }
+
+            // G3: si el teléfono ya existe, redirigir a la ficha del cliente existente.
+            var clienteExistente = await _context.Clientes
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Telefono == Telefono);
+            if (clienteExistente != null)
+            {
+                TempData["MensajeDuplicado"] = $"El teléfono {Telefono} ya pertenece al cliente '{clienteExistente.Nombre}'. Te redirigimos a su ficha para evitar registros duplicados.";
+                return RedirectToPage("/Clientes/Detalle", new { id = clienteExistente.IdCliente });
+            }
+        }
+
+        _context.Clientes.Add(new Cliente
+        {
+            Nombre = Nombre.Trim(),
+            Telefono = string.IsNullOrWhiteSpace(Telefono) ? null : Telefono.Trim(),
+            AvisoPrivacidad = AvisoPrivacidad
+        });
+
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = "Paciente registrado correctamente.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostEditarAsync()
+    {
+        var cli = await _context.Clientes.FirstOrDefaultAsync(c => c.IdCliente == EditId);
+        if (cli == null || string.IsNullOrWhiteSpace(EditNombre))
+        {
+            TempData["ErrorMessage"] = "Datos de paciente inválidos.";
             return RedirectToPage();
         }
+
+        // G2: validar el teléfono también al editar (10 dígitos si se captura).
+        if (!string.IsNullOrWhiteSpace(EditTelefono))
+        {
+            EditTelefono = EditTelefono.Trim();
+            if (EditTelefono.Length != 10 || !EditTelefono.All(char.IsDigit))
+            {
+                TempData["ErrorMessage"] = "El teléfono debe tener exactamente 10 dígitos.";
+                return RedirectToPage();
+            }
+        }
+
+        cli.Nombre = EditNombre.Trim();
+        cli.Telefono = string.IsNullOrWhiteSpace(EditTelefono) ? null : EditTelefono.Trim();
+        cli.AvisoPrivacidad = EditAvisoPrivacidad;
+
+        await _context.SaveChangesAsync();
+        TempData["SuccessMessage"] = "Paciente actualizado.";
+        return RedirectToPage();
     }
 }

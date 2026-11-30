@@ -1,292 +1,588 @@
 @page
-@model Proyecto.Pages.VentaCobroExamenModel
+@model Proyecto.Pages.Venta_CobroExamenModel
 @{
     ViewData["Title"] = "Venta de Mostrador y Cobro de Examen";
 }
 
 <div class="container-fluid py-4">
 
-    <!-- Encabezado Principal -->
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-body d-flex justify-content-between align-items-center">
+    @if (Model.CajaAbierta == null)
+    {
+        <div class="alert alert-warning shadow-sm d-flex justify-content-between align-items-center">
             <div>
-                <h2 class="h5 mb-1 fw-bold">Venta de Mostrador y Cobro de Examen</h2>
-                <p class="text-muted small mb-0">HU-09: Cobro directo de productos, accesorios y examen de la vista</p>
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <strong>Caja Cerrada:</strong> Debes abrir un turno de caja para registrar ventas o cobros.
             </div>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Rol: Vendedor</span>
+            <a asp-page="/Index" class="btn btn-primary btn-sm">Ir a Abrir Caja</a>
         </div>
-    </div>
-
-    <!-- Alerta Dinámica de Respuesta AJAX -->
-    <div id="alertaResultado" class="alert alert-dismissible fade show d-none shadow-sm mb-4" role="alert">
-        <span id="alertaMensaje"></span>
-        <button type="button" class="btn-close" onclick="cerrarAlerta()"></button>
-    </div>
-
-    <form id="formVenta" method="post" asp-page-handler="ProcesarVenta">
-        @Html.AntiForgeryToken()
-        <input type="hidden" id="clienteId" name="ClienteId" required />
-        <input type="hidden" id="totalVentaInput" name="TotalVenta" value="0.00" />
-        <div id="productosContainerOculto"></div>
-
-        <div class="row g-4">
-            <!-- COLUMNA IZQUIERDA -->
-            <div class="col-lg-5">
-                
-                <!-- 1. Datos del Cliente -->
-                <div class="card shadow-sm border-0 mb-4">
-                    <div class="card-header bg-transparent border-0 pt-3 px-4 pb-0 d-flex justify-content-between align-items-center">
-                        <h5 class="fw-bold mb-0">Datos del Cliente</h5>
-                        <span id="badgeBonificacion" class="badge bg-success-subtle text-success d-none">
-                            <i class="bi bi-patch-check-fill me-1"></i>Examen Bonificado
-                        </span>
-                    </div>
-                    <div class="card-body p-4">
-                        <div class="mb-3 position-relative">
-                            <label class="form-label fw-semibold small">Nombre del Cliente</label>
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="bi bi-person-fill"></i></span>
-                                <input type="text" id="inputNombreCliente" class="form-control" placeholder="Buscar por nombre..." autocomplete="off" />
-                            </div>
-                            <ul id="sugerenciasClienteNombre" class="dropdown-menu w-100 shadow-sm" style="max-height: 180px; overflow-y: auto;"></ul>
-                        </div>
-
-                        <div class="mb-2 position-relative">
-                            <label class="form-label fw-semibold small">Num. Teléfono</label>
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="bi bi-telephone-fill"></i></span>
-                                <input type="text" id="inputTelefonoCliente" class="form-control" placeholder="Filtrar por 10 dígitos..." autocomplete="off" />
-                            </div>
-                            <ul id="sugerenciasClienteTel" class="dropdown-menu w-100 shadow-sm" style="max-height: 180px; overflow-y: auto;"></ul>
-                        </div>
-                    </div>
+    }
+    else
+    {
+        <!-- Encabezado Principal -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h2 class="h5 mb-1 fw-bold">Venta de Mostrador y Cobro de Examen</h2>
+                    <p class="text-muted small mb-0">HU-09: Cobro directo de productos, accesorios y examen de la vista · Turno de Caja #@Model.CajaAbierta.IdCajaTurno activo</p>
                 </div>
-
-                <!-- 2. Productos y Detalles -->
-                <div class="card shadow-sm border-0 mb-4">
-                    <div class="card-header bg-transparent border-0 pt-3 px-4 pb-0">
-                        <h5 class="fw-bold mb-0">Productos y Detalles</h5>
-                    </div>
-                    <div class="card-body p-4">
-                        <label class="form-label fw-semibold small">Búsqueda de Producto</label>
-                        <button type="button" class="btn btn-outline-primary w-100 text-start d-flex justify-content-between align-items-center py-2" onclick="abrirModalBusquedaProductos()">
-                            <span><i class="bi bi-search me-2"></i> Buscar productos en catálogo...</span>
-                            <i class="bi bi-plus-circle fw-bold"></i>
-                        </button>
-                    </div>
+                <div class="d-flex gap-2 align-items-center">
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Rol: Vendedor</span>
+                    <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCobrarServicio">
+                        <i class="bi bi-receipt-cutoff me-1"></i>Cobrar Saldo Pedido / Reparación
+                    </button>
                 </div>
-
-                <!-- 3. Forma de Pago y Opciones Adicionales -->
-                <div class="card shadow-sm border-0 mb-4">
-                    <div class="card-header bg-transparent border-0 pt-3 px-4 pb-0">
-                        <h5 class="fw-bold mb-0">Forma de Pago</h5>
-                    </div>
-                    <div class="card-body p-4">
-                        <div class="mb-3">
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="bi bi-cash-stack"></i></span>
-                                <select id="formaPago" name="FormaPago" class="form-select" required>
-                                    <option value="Efectivo" selected>Efectivo</option>
-                                    <option value="Tarjeta">Tarjeta de Débito/Crédito</option>
-                                    <option value="Transferencia">Transferencia Electrónica</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" id="incluyeExamen" name="IncluyeExamen" value="true" onchange="calcularTotalesGlobales()">
-                            <label class="form-check-label fw-semibold small" for="incluyeExamen">
-                                Incluir Examen de la Vista
-                            </label>
-                        </div>
-
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="descuentosAdicionales" disabled>
-                            <label class="form-check-label text-muted small" for="descuentosAdicionales">
-                                Descuentos Adicionales (Próximamente)
-                            </label>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
-            <!-- COLUMNA DERECHA -->
-            <div class="col-lg-7">
-                
-                <!-- Tabla de Productos en el Carrito -->
-                <div class="card shadow-sm border-0 mb-4">
-                    <div class="card-header bg-transparent border-0 pt-3 px-4 pb-0">
-                        <h5 class="fw-bold mb-0">Productos Seleccionados</h5>
-                    </div>
-                    <div class="card-body p-4">
-                        <div class="table-responsive table-card border rounded" style="max-height: 280px; overflow-y: auto;">
-                            <table class="table table-striped table-hover align-middle mb-0" id="tablaCarrito">
-                                <thead class="table-light sticky-top">
-                                    <tr>
-                                        <th class="ps-3">Nombre Producto</th>
-                                        <th class="text-center" style="width: 140px;">Cantidad</th>
-                                        <th class="text-end pe-3">Subtotal</th>
-                                        <th class="text-center" style="width: 50px;"></th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tbodyCarrito">
-                                    <tr>
-                                        <td colspan="4" class="text-center text-muted py-4">No hay productos agregados. Usa "Búsqueda de Producto".</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Resumen de la Operación -->
-                <div class="card shadow-sm border-0">
-                    <div class="card-body p-4">
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Subtotal Productos:</span>
-                            <span id="lblSubtotal" class="fw-semibold">$0.00 MXN</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Costo Examen:</span>
-                            <span id="lblCostoExamen" class="fw-semibold">$0.00 MXN</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-3 text-success">
-                            <span>Bonificación Examen (Receta &le; 30 días):</span>
-                            <span id="lblBonificacion" class="fw-semibold">-$0.00 MXN</span>
-                        </div>
-                        <hr />
-                        <div class="d-flex justify-content-between align-items-center mb-4">
-                            <span class="h5 mb-0 fw-bold">Total a cobrar:</span>
-                            <span id="lblTotalCobrar" class="h3 mb-0 fw-bold text-primary">$0.00 MXN</span>
-                        </div>
-
-                        <button type="button" class="btn btn-success w-100 py-3 fw-bold fs-5 shadow-sm" onclick="validarYMostrarModalPago()">
-                            <i class="bi bi-cash-stack me-2"></i> Procesar Cobro
-                        </button>
-                    </div>
-                </div>
-
             </div>
         </div>
-    </form>
+
+        <!-- Alerta Dinámica de Respuesta -->
+        <div id="alertaResultado" class="alert alert-dismissible fade show d-none shadow-sm mb-4" role="alert">
+            <span id="alertaMensaje"></span>
+            <button type="button" class="btn-close" onclick="cerrarAlerta()"></button>
+        </div>
+
+        <!-- Modal: venta registrada. Lleva el enlace al ticket (información
+             extra), por eso es modal y no toast. -->
+        <div class="modal fade" id="modalVentaExito" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header bg-success text-white">
+                        <h5 class="modal-title fw-bold"><i class="bi bi-check-circle-fill me-2"></i>Venta registrada</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p id="textoVentaExito" class="mb-0">@(TempData["VentaExitosaFolio"] != null ? $"Venta #{TempData["VentaExitosaFolio"]} registrada. Total cobrado: ${TempData["VentaExitosaTotal"]} MXN" : "")</p>
+                    </div>
+                    <div class="modal-footer">
+                        <a id="btnVerTicketVenta" href="@(TempData["VentaExitosaFolio"] != null ? $"/Ticket?folio={TempData["VentaExitosaFolio"]}" : "#")" target="_blank" class="btn btn-primary"><i class="bi bi-receipt me-1"></i>Ver ticket</a>
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="nuevaVenta()">Nueva Venta</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <form id="formVenta" method="post" asp-page-handler="RegistrarVenta">
+            <input type="hidden" asp-for="CarritoJson" id="carritoJsonInput" />
+            <input type="hidden" asp-for="PagosJson" id="pagosJsonInput" />
+            <input type="hidden" id="totalVentaInput" value="0.00" />
+
+            <div class="row g-4">
+                <!-- COLUMNA IZQUIERDA -->
+                <div class="col-lg-5">
+
+                    <!-- 1. Datos del Cliente -->
+                    <div class="card shadow-sm border-0 mb-4">
+                        <div class="card-header bg-transparent border-0 pt-3 px-4 pb-0 d-flex justify-content-between align-items-center">
+                            <h5 class="fw-bold mb-0">Datos del Cliente</h5>
+                            <span id="badgeBonificacion" class="badge bg-success-subtle text-success d-none">
+                                <i class="bi bi-patch-check-fill me-1"></i>Examen Bonificado
+                            </span>
+                        </div>
+                        <div class="card-body p-4">
+                            <input type="hidden" asp-for="IdCliente" />
+                            <div class="mb-3 position-relative">
+                                <label class="form-label fw-semibold small">Nombre del Cliente</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="bi bi-person-fill"></i></span>
+                                    <input type="text" id="inputNombreCliente" class="form-control" placeholder="Buscar por nombre..." autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();}" />
+                                </div>
+                                <ul id="sugerenciasClienteNombre" class="dropdown-menu w-100 shadow-sm" style="max-height: 180px; overflow-y: auto;"></ul>
+                            </div>
+
+                            <div class="mb-2 position-relative">
+                                <label class="form-label fw-semibold small">Num. Teléfono</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="bi bi-telephone-fill"></i></span>
+                                    <input type="text" id="inputTelefonoCliente" class="form-control" placeholder="Filtrar por 10 dígitos..." autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();}" />
+                                </div>
+                                <ul id="sugerenciasClienteTel" class="dropdown-menu w-100 shadow-sm" style="max-height: 180px; overflow-y: auto;"></ul>
+                            </div>
+
+                            <!-- HU-09.1: alta rápida de cliente sin salir de la venta. -->
+                            <div class="border rounded p-3 bg-light">
+                                <div class="fw-semibold small mb-2"><i class="bi bi-person-plus me-1"></i> Cliente nuevo (alta rápida)</div>
+                                <div class="row g-2">
+                                    <div class="col-7">
+                                        <input type="text" id="inputNuevoClienteNombre" class="form-control form-control-sm" placeholder="Nombre completo" onkeydown="if(event.key==='Enter'){event.preventDefault();}" />
+                                    </div>
+                                    <div class="col-5">
+                                        <input type="text" id="inputNuevoClienteTel" class="form-control form-control-sm" placeholder="Tel. 10 dígitos" maxlength="10" onkeydown="if(event.key==='Enter'){event.preventDefault();}" />
+                                    </div>
+                                </div>
+                                <button type="button" class="btn btn-outline-primary btn-sm w-100 mt-2" onclick="crearClienteRapido()">Crear y seleccionar cliente</button>
+                                <div id="msgClienteRapido" class="small mt-1"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Productos y Detalles -->
+                    <div class="card shadow-sm border-0 mb-4">
+                        <div class="card-header bg-transparent border-0 pt-3 px-4 pb-0">
+                            <h5 class="fw-bold mb-0">Productos y Detalles</h5>
+                        </div>
+                        <div class="card-body p-4">
+                            <label class="form-label fw-semibold small">Búsqueda de Producto</label>
+                            <button type="button" class="btn btn-outline-primary w-100 text-start d-flex justify-content-between align-items-center py-2" onclick="abrirModalBusquedaProductos()">
+                                <span><i class="bi bi-search me-2"></i> Buscar productos en catálogo...</span>
+                                <i class="bi bi-plus-circle fw-bold"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 3. Forma de Pago y Opciones Adicionales -->
+                    <div class="card shadow-sm border-0 mb-4">
+                        <div class="card-header bg-transparent border-0 pt-3 px-4 pb-0">
+                            <h5 class="fw-bold mb-0">Forma de Pago</h5>
+                        </div>
+                        <div class="card-body p-4">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" asp-for="CobrarExamen" id="chkCobrarExamen" onchange="recalcularTotales()" />
+                                <label class="form-check-label fw-semibold small" for="chkCobrarExamen">
+                                    Incluir Examen de la Vista ($@Model.PrecioExamenActual.ToString("0.00"))
+                                </label>
+                            </div>
+                            <div class="form-check form-switch mb-1">
+                                <input class="form-check-input" type="checkbox" asp-for="AplicarBonificacionExamen" id="chkBonifExamen" onchange="recalcularTotales()" disabled />
+                                <label class="form-check-label fw-semibold small text-success" for="chkBonifExamen">
+                                    Bonificar Examen Reciente (-$@Model.PrecioExamenActual.ToString("0.00"))
+                                </label>
+                            </div>
+                            <div id="lblOrigenBonificacion" class="small text-muted mb-3">Selecciona un cliente para verificar su bonificación.</div>
+
+                            <!-- V8: forma de pago única + interruptor de pago combinado. -->
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small" for="formaPago">Forma de pago</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="bi bi-cash-stack"></i></span>
+                                    <select id="formaPago" class="form-select" onchange="sincronizarFormaPagoUnica()">
+                                        <option value="Efectivo" selected>Efectivo</option>
+                                        <option value="Tarjeta">Tarjeta de Débito/Crédito</option>
+                                        <option value="Transferencia">Transferencia Electrónica</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="pagoCombinado" onchange="togglePagoCombinado()" />
+                                <label class="form-check-label fw-semibold small" for="pagoCombinado">
+                                    Pago combinado (varias formas de pago)
+                                </label>
+                            </div>
+
+                            <div id="seccionPagoCombinado" class="d-none">
+                                <div class="mb-3">
+                                    <div class="fw-semibold small mb-2">Pagos <span class="text-muted fw-normal">(la suma debe ser el total a cobrar)</span></div>
+                                    <div id="contenedorPagos" class="d-flex flex-column gap-2"></div>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-2" onclick="agregarFilaPago()">+ Agregar otro pago</button>
+                                    <div class="d-flex justify-content-between small mt-2">
+                                        <span>Total Cubierto:</span>
+                                        <strong id="lblTotalPagado">$0.00</strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Descuento manual autorizado por el encargado -->
+                            <div class="border rounded p-3 bg-light">
+                                <div class="fw-semibold small mb-2"><i class="bi bi-percent me-1"></i> Descuento manual @(User.IsInRole("Encargado") ? "(lo autorizas tú)" : "(requiere encargado)")</div>
+                                <div class="mb-2">
+                                    <label class="form-label fw-semibold small mb-1">Descuento Manual Extra</label>
+                                    <div class="row g-2">
+                                        <div class="col-5">
+                                            <select id="inputDescTipo" name="DescuentoManualTipo" class="form-select form-select-sm" onchange="toggleAuthDescuento(); recalcularTotales();">
+                                                <option value="Monto">Monto ($)</option>
+                                                <option value="Porcentaje">Porcentaje (%)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-7">
+                                            <input asp-for="DescuentoManualMonto" id="inpDescManual" type="number" step="0.01" min="0" value="0" class="form-control form-control-sm" oninput="toggleAuthDescuento(); recalcularTotales();" />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div id="bloqueAuthDescuento" class="p-2 bg-warning-subtle border rounded mb-2 d-none">
+                                    <div class="fw-bold text-dark small mb-1">Requiere Autorización de Encargado</div>
+                                    <input asp-for="MotivoDescuentoManual" class="form-control form-control-sm mb-2" placeholder="Motivo del descuento..." />
+                                    @if (!User.IsInRole("Encargado"))
+                                    {
+                                        <div class="row g-1 mb-1">
+                                            <div class="col-6">
+                                                <input asp-for="EncargadoUsuario" class="form-control form-control-sm" placeholder="Usuario Encargado" />
+                                            </div>
+                                            <div class="col-6">
+                                                <input asp-for="EncargadoContrasena" type="password" class="form-control form-control-sm" placeholder="Contraseña" />
+                                            </div>
+                                        </div>
+                                        <input asp-for="IdAutorizacionAprobada" type="number" class="form-control form-control-sm" placeholder="O Folio Autorización Previa" />
+                                    }
+                                </div>
+                                <div id="msgDescuento" class="small mt-1"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- COLUMNA DERECHA -->
+                <div class="col-lg-7">
+
+                    <!-- Tabla de Productos en el Carrito -->
+                    <div class="card shadow-sm border-0 mb-4">
+                        <div class="card-header bg-transparent border-0 pt-3 px-4 pb-0">
+                            <h5 class="fw-bold mb-0">Productos Seleccionados</h5>
+                        </div>
+                        <div class="card-body p-4">
+                            <div class="table-responsive table-card border rounded" style="max-height: 280px; overflow-y: auto;">
+                                <table class="table table-striped table-hover align-middle mb-0" id="tablaCarrito">
+                                    <thead class="table-light sticky-top">
+                                        <tr>
+                                            <th class="ps-3">Nombre Producto</th>
+                                            <th class="text-center" style="width: 140px;">Cantidad</th>
+                                            <th class="text-end">P. unitario</th>
+                                            <th class="text-end">Desc. Promo</th>
+                                            <th class="text-end pe-3">Subtotal</th>
+                                            <th class="text-center" style="width: 50px;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbodyCarrito">
+                                        <tr>
+                                            <td colspan="6" class="text-center text-muted py-4">No hay productos agregados. Usa "Búsqueda de Producto".</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Resumen de la Operación -->
+                    <div class="card shadow-sm border-0">
+                        <div class="card-body p-4">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Subtotal Productos:</span>
+                                <span id="lblSubtotal" class="fw-semibold">$0.00 MXN</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Costo Examen:</span>
+                                <span id="lblCostoExamen" class="fw-semibold">$0.00 MXN</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-3 text-success">
+                                <span>Bonificación Examen (Receta &le; @Model.VigenciaBonificacionDias días):</span>
+                                <span id="lblBonificacion" class="fw-semibold">-$0.00 MXN</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2 text-success">
+                                <span>Crédito de examen pagado (HU-09.3):</span>
+                                <span id="lblCreditoExamen" class="fw-semibold">-$0.00 MXN</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2 text-success">
+                                <span>Promociones aplicadas:</span>
+                                <span id="lblPromociones" class="fw-semibold">-$0.00 MXN</span>
+                            </div>
+                            <div id="detallePromociones" class="small text-muted mb-2"></div>
+                            <div class="d-flex justify-content-between mb-2 text-success">
+                                <span>Descuento manual autorizado:</span>
+                                <span id="lblDescuentoManual" class="fw-semibold">-$0.00 MXN</span>
+                            </div>
+                            <hr />
+                            <div class="d-flex justify-content-between align-items-center mb-4">
+                                <span class="h5 mb-0 fw-bold">Total a cobrar:</span>
+                                <span id="lblTotalCobrar" class="h3 mb-0 fw-bold text-primary">$0.00 MXN</span>
+                            </div>
+
+                            <button type="button" class="btn btn-success w-100 py-3 fw-bold fs-5 shadow-sm" onclick="validarYMostrarModalPago()">
+                                <i class="bi bi-cash-stack me-2"></i> Procesar Cobro
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </form>
+    }
 </div>
 
-<!-- ================= MODAL DE BÚSQUEDA DE PRODUCTOS ================= -->
-<div class="modal fade" id="modalBusquedaProductos" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title fw-bold"><i class="bi bi-search me-2"></i> Catálogo de Productos y Stock</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4">
-                <div class="row g-3 mb-3">
-                    <div class="col-md-8">
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="bi bi-funnel"></i></span>
-                            <input type="text" id="modalInputBuscar" class="form-control" placeholder="Buscar por nombre o categoría..." oninput="filtrarProductosModal()" />
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <button type="button" class="btn btn-outline-secondary w-100" onclick="cargarProductosModal()">
-                            <i class="bi bi-arrow-clockwise me-1"></i> Actualizar Lista
-                        </button>
-                    </div>
-                </div>
-
-                <div class="table-responsive border rounded" style="max-height: 350px;">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light sticky-top">
-                            <tr>
-                                <th class="text-center" style="width: 50px;">Sel.</th>
-                                <th class="ps-3">Nombre</th>
-                                <th>Categoría</th>
-                                <th class="text-center">Disponible</th>
-                                <th class="text-end pe-3">Precio</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tbodyModalProductos">
-                            <tr>
-                                <td colspan="5" class="text-center text-muted py-4">Cargando productos...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="modal-footer bg-light border-0">
-                <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Cerrar</button>
-                <button type="button" class="btn btn-primary px-4 fw-bold" onclick="agregarProductosSeleccionados()">
-                    <i class="bi bi-check2-all me-1"></i> Añadir Seleccionados al Carrito
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ================= MODAL DE PROCESAR COBRO ================= -->
-<div class="modal fade" id="modalProcesarCobro" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-success text-white">
-                <h5 class="modal-title fw-bold"><i class="bi bi-cash-register me-2"></i> Finalizar Cobro</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4">
-                <div class="text-center mb-4">
-                    <span class="text-muted d-block small">Monto Total a Pagar</span>
-                    <h2 class="fw-bold text-primary" id="modalMontoTotalTexto">$0.00 MXN</h2>
-                </div>
-
-                <!-- Pago en Efectivo -->
-                <div id="seccionEfectivo" class="mb-3">
-                    <label class="form-label fw-semibold">Cantidad Recibida en Efectivo</label>
-                    <div class="input-group input-group-lg mb-3">
-                        <span class="input-group-text">$</span>
-                        <input type="number" id="inputEfectivoRecibido" class="form-control" placeholder="0.00" step="0.50" min="0" oninput="calcularCambioEfectivo()" />
-                        <span class="input-group-text">MXN</span>
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center p-3 bg-light rounded border">
-                        <span class="fw-bold text-secondary">Cambio a Devolver:</span>
-                        <span id="lblCambioDevolver" class="h4 mb-0 fw-bold text-success">$0.00 MXN</span>
-                    </div>
-                </div>
-
-                <!-- Pago Electrónico -->
-                <div id="seccionElectronico" class="mb-3 d-none text-center p-3 bg-light rounded border">
-                    <p class="mb-0 text-muted">El cobro se registrará mediante <strong id="lblMetodoPagoText">Tarjeta</strong>.</p>
-                </div>
-            </div>
-            <div class="modal-footer bg-light border-0 justify-content-center py-3">
-                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" id="btnConfirmarAjax" class="btn btn-success px-4 fw-bold" onclick="ejecutarCobroAjax()">
-                    <i class="bi bi-check-circle me-1"></i> Confirmar y Cobrar
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
+<partial name="~/Pages/Modales/_ModalesVenta-CobroExamen.cshtml" />
 
 @section Scripts {
     <script>
-        let carritoProductos = [];
+        const precioExamen = @Model.PrecioExamenActual.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        let carrito = [];
         let catalogoProductosGlobal = [];
-        let precioExamenBase = 250.00;
+
+        // V3 (decisión 1c): bonificación del cliente seleccionado — receta
+        // interna vigente o, si no hay, crédito de examen pagado (HU-09.3).
         let clienteTieneBonificacion = false;
+        let clienteTieneCreditoExamen = false;
+        let folioCreditoExamen = null;
 
-        document.addEventListener("DOMContentLoaded", function () {
-            inicializarBusquedaCliente();
-            cargarParametrosNegocio();
-        });
+        // V4 (HU-12.2): mejor promoción automática vigente para el carrito
+        // actual (sugerencia del servidor con su desglose).
+        let promoDescuentoAuto = 0;
+        let promoDetalleAuto = '';
 
-        // ================= 1. BÚSQUEDA DUAL DE CLIENTE =================
+        // ================= 1. CARRITO =================
+        function calcularDescuentoPromo(precio, cantidad, tipo, val) {
+            const bruto = precio * cantidad;
+            if (tipo === 'Porcentaje') return Math.round(bruto * (val / 100) * 100) / 100;
+            if (tipo === 'MontoFijo') return Math.round(Math.min(bruto, val * cantidad) * 100) / 100;
+            if (tipo === 'Paquete' && val < precio) return Math.round((precio - val) * cantidad * 100) / 100;
+            return 0;
+        }
+
+        function agregarProductoAlCarrito(idProducto, nombre, precio, stock, cantidad, idPromocion) {
+            if (!idProducto || cantidad <= 0) return false;
+            const enCarrito = carrito.filter(i => i.idProducto === idProducto).reduce((acc, i) => acc + i.cantidad, 0);
+            if (enCarrito + cantidad > stock) {
+                Swal.fire('Atención', 'No se puede agregar esa cantidad: solo quedan ' + stock + ' en stock y ya llevas ' + enCarrito + ' en el carrito.', 'warning');
+                return false;
+            }
+
+            // V9 (ERR-3): fusionar duplicados en una sola línea por producto
+            // (el servidor también agrupa, pero el carrito ya no genera dos
+            // líneas del mismo producto). Se conserva la promoción de la
+            // línea existente y se recalcula su descuento sobre el total.
+            const existente = carrito.find(i => i.idProducto === idProducto);
+            if (existente) {
+                existente.cantidad += cantidad;
+                existente.descuento = existente.tipoPromo
+                    ? calcularDescuentoPromo(existente.precio, existente.cantidad, existente.tipoPromo, existente.valorPromo)
+                    : 0;
+                renderCarrito();
+                return true;
+            }
+
+            let descuento = 0;
+            let tipoPromo = null;
+            let valorPromo = null;
+            if (idPromocion) {
+                const selPromo = document.getElementById('selPromocion');
+                const optPromo = selPromo ? selPromo.querySelector('option[value="' + idPromocion + '"]') : null;
+                if (optPromo) {
+                    const prodsPermitidos = (optPromo.getAttribute('data-productos') || '').split(',').filter(x => x !== '').map(Number);
+                    if (prodsPermitidos.length > 0 && !prodsPermitidos.includes(idProducto)) {
+                        Swal.fire('Atención', 'La promoción seleccionada no aplica para este producto.', 'warning');
+                        return false;
+                    }
+                    tipoPromo = optPromo.getAttribute('data-tipo');
+                    valorPromo = parseFloat(optPromo.getAttribute('data-valor'));
+                    descuento = calcularDescuentoPromo(precio, cantidad, tipoPromo, valorPromo);
+                } else {
+                    idPromocion = null;
+                }
+            }
+
+            carrito.push({
+                idProducto,
+                nombre,
+                cantidad,
+                precio,
+                stockMax: stock,
+                idPromocion,
+                tipoPromo,
+                valorPromo,
+                descuento: Math.round(descuento * 100) / 100
+            });
+
+            renderCarrito();
+            return true;
+        }
+
+        function agregarAlCarrito() {
+            const selProd = document.getElementById('selProducto');
+            const opt = selProd.options[selProd.selectedIndex];
+            if (!opt || !opt.value) return false;
+
+            const cantidad = parseInt(document.getElementById('inpCantidad').value) || 1;
+            const selPromo = document.getElementById('selPromocion');
+            const idPromocion = (selPromo && selPromo.value) ? parseInt(selPromo.value) : null;
+
+            return agregarProductoAlCarrito(
+                parseInt(opt.value),
+                opt.getAttribute('data-nombre'),
+                parseFloat(opt.getAttribute('data-precio')),
+                parseInt(opt.getAttribute('data-stock')),
+                cantidad,
+                idPromocion
+            );
+        }
+
+        function quitarDelCarrito(idx) {
+            carrito.splice(idx, 1);
+            renderCarrito();
+        }
+
+        function cambiarCantidad(idx, delta) {
+            const item = carrito[idx];
+            if (!item) return;
+            item.cantidad += delta;
+            if (item.cantidad <= 0) {
+                carrito.splice(idx, 1);
+            } else {
+                if (item.cantidad > item.stockMax) {
+                    item.cantidad = item.stockMax;
+                    mostrarAlerta('Stock máximo alcanzado para "' + item.nombre + '" (' + item.stockMax + ' disponibles).', 'warning');
+                }
+                item.descuento = item.tipoPromo
+                    ? calcularDescuentoPromo(item.precio, item.cantidad, item.tipoPromo, item.valorPromo)
+                    : 0;
+            }
+            renderCarrito();
+        }
+
+        function renderCarrito() {
+            const tbody = document.getElementById('tbodyCarrito');
+            if (carrito.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No hay productos agregados. Usa "Búsqueda de Producto".</td></tr>';
+            } else {
+                tbody.innerHTML = carrito.map((item, idx) => {
+                    const sub = (item.precio * item.cantidad) - item.descuento;
+                    return `<tr>
+                        <td class="ps-3 fw-medium">${item.nombre}</td>
+                        <td class="text-center">
+                            <div class="input-group input-group-sm justify-content-center">
+                                <button type="button" class="btn btn-outline-secondary px-2" onclick="cambiarCantidad(${idx}, -1)">-</button>
+                                <span class="px-3 py-1 bg-light border fw-semibold">${item.cantidad}</span>
+                                <button type="button" class="btn btn-outline-secondary px-2" onclick="cambiarCantidad(${idx}, 1)">+</button>
+                            </div>
+                        </td>
+                        <td class="text-end">$${item.precio.toFixed(2)} MXN</td>
+                        <td class="text-end text-success">-$${item.descuento.toFixed(2)}</td>
+                        <td class="text-end pe-3 fw-bold">$${sub.toFixed(2)} MXN</td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm text-danger" onclick="quitarDelCarrito(${idx})"><i class="bi bi-trash"></i></button>
+                        </td>
+                    </tr>`;
+                }).join('');
+            }
+            recalcularTotales();
+            actualizarPromociones();
+        }
+
+        function toggleAuthDescuento() {
+            const desc = calcularDescuentoManualEfectivo();
+            const bloque = document.getElementById('bloqueAuthDescuento');
+            if (desc > 0) bloque.classList.remove('d-none');
+            else bloque.classList.add('d-none');
+        }
+
+        // V5a: descuento manual efectivo según su tipo. El porcentaje se
+        // calcula sobre (subtotal de productos − promociones), como el original.
+        function calcularDescuentoManualEfectivo() {
+            const valor = parseFloat(document.getElementById('inpDescManual').value) || 0;
+            if (valor <= 0) return 0;
+            const tipo = document.getElementById('inputDescTipo').value;
+            if (tipo === 'Porcentaje') {
+                const bruto = carrito.reduce((acc, i) => acc + (i.precio * i.cantidad), 0);
+                const descPromos = Math.max(carrito.reduce((acc, i) => acc + i.descuento, 0), promoDescuentoAuto);
+                return Math.round(Math.max(0, bruto - descPromos) * Math.min(valor, 100) / 100 * 100) / 100;
+            }
+            return valor;
+        }
+
+        // ================= 2. CÁLCULO DE TOTALES =================
+        function recalcularTotales() {
+            const brutoProductos = carrito.reduce((acc, i) => acc + (i.precio * i.cantidad), 0);
+            const descPromosManual = carrito.reduce((acc, i) => acc + i.descuento, 0);
+            // V4: se aplica la mayor entre la promo manual por línea y la
+            // automática del servidor; el servidor vuelve a calcularlo.
+            const descPromos = Math.max(descPromosManual, promoDescuentoAuto);
+            const examenCargo = document.getElementById('chkCobrarExamen').checked ? precioExamen : 0;
+            // V3: la bonificación es por receta interna o por crédito, nunca ambas.
+            const bonif = (document.getElementById('chkBonifExamen').checked && carrito.length > 0 && clienteTieneBonificacion) ? precioExamen : 0;
+            const credito = (document.getElementById('chkBonifExamen').checked && carrito.length > 0 && !clienteTieneBonificacion && clienteTieneCreditoExamen) ? precioExamen : 0;
+            const descManual = calcularDescuentoManualEfectivo();
+
+            const total = Math.max(0, brutoProductos + examenCargo - descPromos - bonif - credito - descManual);
+
+            document.getElementById('lblSubtotal').textContent = '$' + brutoProductos.toFixed(2) + ' MXN';
+            document.getElementById('lblCostoExamen').textContent = '$' + examenCargo.toFixed(2) + ' MXN';
+            document.getElementById('lblBonificacion').textContent = '-$' + bonif.toFixed(2) + ' MXN';
+            document.getElementById('lblCreditoExamen').textContent = '-$' + credito.toFixed(2) + ' MXN';
+            document.getElementById('lblPromociones').textContent = '-$' + descPromos.toFixed(2) + ' MXN';
+            const detallePromoEl = document.getElementById('detallePromociones');
+            if (detallePromoEl) {
+                detallePromoEl.textContent = (promoDescuentoAuto > descPromosManual && promoDetalleAuto)
+                    ? 'Automática: ' + promoDetalleAuto
+                    : (descPromosManual > 0 ? 'Promoción manual por línea.' : '');
+            }
+            document.getElementById('lblDescuentoManual').textContent = '-$' + descManual.toFixed(2) + ' MXN';
+            document.getElementById('lblTotalCobrar').textContent = '$' + total.toFixed(2) + ' MXN';
+            document.getElementById('totalVentaInput').value = total.toFixed(2);
+
+            const badge = document.getElementById('badgeBonificacion');
+            if (badge) badge.classList.toggle('d-none', !(document.getElementById('chkBonifExamen').checked && carrito.length > 0 && (clienteTieneBonificacion || clienteTieneCreditoExamen)));
+
+            const filasPago = document.querySelectorAll('.fila-pago');
+            if (filasPago.length === 1) {
+                filasPago[0].querySelector('.inp-monto-pago').value = total.toFixed(2);
+            }
+            actualizarTotalPagado();
+        }
+
+        // V4 (HU-12.2): consulta las promociones aplicables al carrito actual
+        // y actualiza la sugerencia con su desglose.
+        function actualizarPromociones() {
+            if (carrito.length === 0) {
+                promoDescuentoAuto = 0;
+                promoDetalleAuto = '';
+                const detallePromoEl = document.getElementById('detallePromociones');
+                if (detallePromoEl) detallePromoEl.textContent = '';
+                recalcularTotales();
+                return;
+            }
+            const ids = [...new Set(carrito.map(i => i.idProducto))].join(',');
+            const cants = [...new Set(carrito.map(i => i.idProducto))].map(id => carrito.find(i => i.idProducto === id).cantidad).join(',');
+            fetch(`?handler=Promociones&productosIds=${encodeURIComponent(ids)}&cantidades=${encodeURIComponent(cants)}`)
+                .then(res => res.json())
+                .then(data => {
+                    promoDescuentoAuto = data.success ? (data.descuento || 0) : 0;
+                    promoDetalleAuto = (data.detalle || []).map(d => `${d.nombre} (${d.tipo}): -$${d.monto.toFixed(2)}`).join(' · ');
+                    recalcularTotales();
+                })
+                .catch(() => { promoDescuentoAuto = 0; promoDetalleAuto = ''; recalcularTotales(); });
+        }
+
+        // ================= BÚSQUEDA DE CLIENTE (AJAX) + ALTA RÁPIDA =================
+        // V3 (decisión 1c): al seleccionar cliente se verifica su bonificación
+        // (receta interna vigente o crédito de examen pagado) y se marca el
+        // switch automáticamente; el servidor lo re-verifica al cobrar.
+        function verificarBonificacionCliente(clienteId) {
+            const chk = document.getElementById('chkBonifExamen');
+            const origen = document.getElementById('lblOrigenBonificacion');
+            if (!clienteId || parseInt(clienteId) <= 0) { resetBonificacion(); return; }
+            fetch(`?handler=ConsultarProducto&idProducto=0&idCliente=${clienteId}`)
+                .then(res => res.json())
+                .then(data => {
+                    clienteTieneBonificacion = data.aplicaBonificacion || false;
+                    clienteTieneCreditoExamen = !clienteTieneBonificacion && (data.tieneCreditoExamen || false);
+                    folioCreditoExamen = data.folioCredito || null;
+                    const aplica = clienteTieneBonificacion || clienteTieneCreditoExamen;
+                    chk.disabled = !aplica;
+                    chk.checked = aplica;
+                    if (origen) {
+                        origen.textContent = clienteTieneBonificacion
+                            ? 'Bonificación por receta interna vigente.'
+                            : (clienteTieneCreditoExamen
+                                ? 'Bonificación por crédito de examen pagado (venta #' + folioCreditoExamen + ').'
+                                : 'Este cliente no tiene bonificación disponible.');
+                    }
+                    recalcularTotales();
+                })
+                .catch(() => { resetBonificacion(); });
+        }
+
+        function resetBonificacion() {
+            clienteTieneBonificacion = false;
+            clienteTieneCreditoExamen = false;
+            folioCreditoExamen = null;
+            const chk = document.getElementById('chkBonifExamen');
+            if (chk) { chk.checked = false; chk.disabled = true; }
+            const origen = document.getElementById('lblOrigenBonificacion');
+            if (origen) origen.textContent = 'Selecciona un cliente para verificar su bonificación.';
+        }
+
         function inicializarBusquedaCliente() {
             const inputNombre = document.getElementById('inputNombreCliente');
             const ulNombre = document.getElementById('sugerenciasClienteNombre');
             const inputTel = document.getElementById('inputTelefonoCliente');
             const ulTel = document.getElementById('sugerenciasClienteTel');
-            const inputHiddenId = document.getElementById('clienteId');
+            const inputHiddenId = document.getElementById('IdCliente');
+            if (!inputNombre || !inputTel || !inputHiddenId) return;
 
             const seleccionarCliente = (c) => {
                 inputNombre.value = c.nombre;
@@ -324,17 +620,13 @@
 
             inputNombre.addEventListener('input', function () {
                 inputHiddenId.value = '';
-                clienteTieneBonificacion = false;
-                document.getElementById('badgeBonificacion').classList.add('d-none');
-                calcularTotalesGlobales();
+                resetBonificacion();
                 buscarYRenderizar(this.value.trim(), ulNombre, false);
             });
 
             inputTel.addEventListener('input', function () {
                 inputHiddenId.value = '';
-                clienteTieneBonificacion = false;
-                document.getElementById('badgeBonificacion').classList.add('d-none');
-                calcularTotalesGlobales();
+                resetBonificacion();
                 buscarYRenderizar(this.value.trim(), ulTel, true);
             });
 
@@ -344,32 +636,122 @@
             });
         }
 
-        function verificarBonificacionCliente(clienteId) {
-            fetch(`?handler=ConsultarProducto&idProducto=0&idCliente=${clienteId}`)
-                .then(res => res.json())
-                .then(data => {
-                    clienteTieneBonificacion = data.aplicaBonificacion || false;
-                    const badge = document.getElementById('badgeBonificacion');
-                    if (clienteTieneBonificacion) {
-                        badge.classList.remove('d-none');
-                    } else {
-                        badge.classList.add('d-none');
-                    }
-                    calcularTotalesGlobales();
-                }).catch(() => { clienteTieneBonificacion = false; });
+        // HU-09.1: alta rápida de cliente.
+        function crearClienteRapido() {
+            const nombre = document.getElementById('inputNuevoClienteNombre').value.trim();
+            const telefono = document.getElementById('inputNuevoClienteTel').value.trim();
+            const msg = document.getElementById('msgClienteRapido');
+            if (!nombre) { msg.textContent = 'Escribe el nombre del cliente.'; msg.className = 'small mt-1 text-danger'; return; }
+
+            const formData = new FormData();
+            formData.append('nombre', nombre);
+            formData.append('telefono', telefono);
+            fetch('?handler=CrearClienteRapido', {
+                method: 'POST',
+                body: formData,
+                headers: { 'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || '' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (!data.success) { msg.textContent = data.message; msg.className = 'small mt-1 text-danger'; return; }
+                document.getElementById('inputNombreCliente').value = data.nombre;
+                document.getElementById('inputTelefonoCliente').value = data.telefono || '';
+                document.getElementById('IdCliente').value = data.id;
+                verificarBonificacionCliente(data.id);
+                msg.textContent = data.mensaje || 'Cliente creado.';
+                msg.className = 'small mt-1 text-success';
+            })
+            .catch(() => { msg.textContent = 'No se pudo crear el cliente.'; msg.className = 'small mt-1 text-danger'; });
         }
 
-        function cargarParametrosNegocio() {
-            fetch(`?handler=ConsultarProducto&idProducto=0&idCliente=0`)
-                .then(res => res.json())
-                .then(data => {
-                    if (data.success) {
-                        precioExamenBase = data.precioExamen || 250.00;
-                    }
-                }).catch(() => {});
+        // ================= 3. FORMAS DE PAGO =================
+        // V8: forma de pago única + interruptor de pago combinado. Sin
+        // combinado solo hay una fila de pago, sincronizada con el select
+        // único; con combinado se muestran las filas para varios pagos.
+        function togglePagoCombinado() {
+            const combinado = document.getElementById('pagoCombinado').checked;
+            document.getElementById('seccionPagoCombinado').classList.toggle('d-none', !combinado);
+            if (!combinado) {
+                const filas = document.querySelectorAll('.fila-pago');
+                for (let i = 1; i < filas.length; i++) filas[i].remove();
+                sincronizarFormaPagoUnica();
+                recalcularTotales();
+            }
+            actualizarTotalPagado();
         }
 
-        // ================= 2. MODAL Y CATÁLOGO DE PRODUCTOS =================
+        function sincronizarFormaPagoUnica() {
+            if (document.getElementById('pagoCombinado').checked) return;
+            const fila = document.querySelector('.fila-pago');
+            if (fila) fila.querySelector('.sel-forma-pago').value = document.getElementById('formaPago').value;
+        }
+
+        function agregarFilaPago(montoInicial = 0) {
+            const cont = document.getElementById('contenedorPagos');
+            const div = document.createElement('div');
+            div.className = 'row g-1 align-items-center fila-pago';
+            div.innerHTML = `
+                <div class="col-4">
+                    <select class="form-select form-select-sm sel-forma-pago">
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Tarjeta">Tarjeta</option>
+                        <option value="Transferencia">Transferencia</option>
+                    </select>
+                </div>
+                <div class="col-4">
+                    <input type="number" step="0.01" min="0" value="${montoInicial.toFixed(2)}" class="form-control form-control-sm inp-monto-pago" oninput="actualizarTotalPagado()" />
+                </div>
+                <div class="col-3">
+                    <input type="text" class="form-control form-control-sm inp-ref-pago" placeholder="Ref/Folio" />
+                </div>
+                <div class="col-1 text-end">
+                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="this.closest('.fila-pago').remove(); actualizarTotalPagado();">×</button>
+                </div>`;
+            cont.appendChild(div);
+            actualizarTotalPagado();
+        }
+
+        function actualizarTotalPagado() {
+            let suma = 0;
+            document.querySelectorAll('.inp-monto-pago').forEach(inp => {
+                suma += parseFloat(inp.value) || 0;
+            });
+            document.getElementById('lblTotalPagado').textContent = '$' + suma.toFixed(2);
+        }
+
+        function prepararEnvioVenta() {
+            const itemsDto = carrito.map(c => ({
+                idProducto: c.idProducto,
+                cantidad: c.cantidad,
+                idPromocion: c.idPromocion
+            }));
+            document.getElementById('carritoJsonInput').value = JSON.stringify(itemsDto);
+
+            // V6 (ERR-10): el efectivo recibido solo se captura en el modal
+            // de cobro cuando hay un único pago en Efectivo
+            // (inputEfectivoRecibido); en pago combinado no hay captura por
+            // línea y el servidor toma el monto de cada línea (sin cambio).
+            const filasPago = document.querySelectorAll('.fila-pago');
+            const esPagoUnicoEfectivo = filasPago.length === 1
+                && filasPago[0].querySelector('.sel-forma-pago').value === 'Efectivo'
+                && !document.getElementById('seccionEfectivo').classList.contains('d-none');
+            const efectivoRecibido = esPagoUnicoEfectivo
+                ? parseFloat(document.getElementById('inputEfectivoRecibido').value) || 0
+                : null;
+
+            const pagosDto = [];
+            document.querySelectorAll('.fila-pago').forEach((f, idx) => {
+                pagosDto.push({
+                    formaPago: f.querySelector('.sel-forma-pago').value,
+                    monto: parseFloat(f.querySelector('.inp-monto-pago').value) || 0,
+                    referencia: f.querySelector('.inp-ref-pago').value,
+                    efectivoRecibido: (esPagoUnicoEfectivo && idx === 0) ? efectivoRecibido : null
+                });
+            });
+            document.getElementById('pagosJsonInput').value = JSON.stringify(pagosDto);
+        }
+
+        // ================= 4. MODAL DE BÚSQUEDA DE PRODUCTOS =================
         function abrirModalBusquedaProductos() {
             document.getElementById('modalInputBuscar').value = '';
             var modal = new bootstrap.Modal(document.getElementById('modalBusquedaProductos'));
@@ -377,6 +759,8 @@
             cargarProductosModal();
         }
 
+        // V1: stock en tiempo real (original). Cada apertura y cada
+        // "Actualizar Lista" vuelve a pedir el catálogo al servidor.
         function cargarProductosModal() {
             const tbody = document.getElementById('tbodyModalProductos');
             tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Buscando productos...</td></tr>';
@@ -396,200 +780,175 @@
             const tbody = document.getElementById('tbodyModalProductos');
             tbody.innerHTML = '';
             if (productos.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No hay productos disponibles.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Sin coincidencias en el catálogo.</td></tr>';
                 return;
             }
 
             productos.forEach(p => {
-                // Restar lo que ya está en el carrito para mostrar disponibilidad real
-                const enCarrito = carritoProductos.find(item => item.id === p.id);
-                const cantEnCarrito = enCarrito ? enCarrito.cantidad : 0;
-                const stockRestante = Math.max(0, p.existencia - cantEnCarrito);
-
                 const tr = document.createElement('tr');
-                const badgeClass = stockRestante > 0 ? 'bg-success' : 'bg-danger';
+                tr.setAttribute('data-busqueda', (p.nombre + ' ' + p.categoria + ' PRD-' + p.id));
+                tr.setAttribute('data-idproducto', p.id);
+                tr.setAttribute('data-existencia', p.existencia);
+                tr.setAttribute('onclick', "if(event.target.type !== 'checkbox') { const c = this.querySelector('.check-prod-modal'); if (c.disabled) return; c.checked = !c.checked; seleccionarProductoModal(c.value); }");
                 tr.innerHTML = `
                     <td class="text-center">
-                        <input class="form-check-input check-prod-modal" type="checkbox" value="${p.id}" 
-                               data-nombre="${p.nombre}" data-precio="${p.precio}" data-stock="${p.existencia}" 
-                               ${stockRestante <= 0 ? 'disabled' : ''}>
+                        <input class="form-check-input check-prod-modal" type="checkbox" value="${p.id}"
+                               data-nombre="${p.nombre}" data-precio="${p.precio}" data-stock="${p.existencia}"
+                               onchange="seleccionarProductoModal(this.value)" />
                     </td>
-                    <td class="ps-3 fw-medium">
-                        ${p.nombre} 
-                        ${cantEnCarrito > 0 ? `<small class="text-primary d-block">(${cantEnCarrito} en carrito)</small>` : ''}
-                    </td>
+                    <td class="ps-3 fw-medium">${p.nombre}<small class="text-primary d-block etiqueta-en-carrito"></small></td>
                     <td><span class="badge bg-secondary-subtle text-secondary">${p.categoria}</span></td>
-                    <td class="text-center"><span class="badge ${badgeClass}">${stockRestante}</span></td>
-                    <td class="text-end pe-3 fw-bold text-primary">$${p.precio.toFixed(2)} MXN</td>
-                `;
+                    <td class="text-center"><span class="badge bg-success badge-disponible">${p.existencia}</span></td>
+                    <td class="text-end pe-3 fw-bold text-primary">$${p.precio.toFixed(2)} MXN</td>`;
                 tbody.appendChild(tr);
             });
+
+            // El <select> individual también se refresca con el stock actual.
+            const sel = document.getElementById('selProducto');
+            if (sel) {
+                const actual = sel.value;
+                sel.innerHTML = '<option value="">-- Selecciona producto --</option>';
+                productos.forEach(p => {
+                    const opt = document.createElement('option');
+                    opt.value = p.id;
+                    opt.setAttribute('data-nombre', p.nombre);
+                    opt.setAttribute('data-precio', p.precio);
+                    opt.setAttribute('data-stock', p.existencia);
+                    opt.textContent = `${p.nombre} - $${p.precio.toFixed(2)} (Stock: ${p.existencia})`;
+                    sel.appendChild(opt);
+                });
+                sel.value = actual;
+            }
+
+            actualizarDisponibleModal();
         }
 
         function filtrarProductosModal() {
             const query = document.getElementById('modalInputBuscar').value.toLowerCase().trim();
-            const filtrados = catalogoProductosGlobal.filter(p => 
+            const filtrados = catalogoProductosGlobal.filter(p =>
                 p.nombre.toLowerCase().includes(query) || p.categoria.toLowerCase().includes(query)
+                || p.id.toString() === query || ('prd-' + p.id.toString().padStart(3, '0')) === query
             );
             renderizarTablaModal(filtrados);
         }
 
-        function agregarProductosSeleccionados() {
-            const checkboxes = document.querySelectorAll('.check-prod-modal:checked');
-            if (checkboxes.length === 0) {
-                alert("Selecciona al menos un producto disponible.");
-                return;
-            }
-
-            checkboxes.forEach(chk => {
-                const id = parseInt(chk.value);
-                const nombre = chk.getAttribute('data-nombre');
-                const precio = parseFloat(chk.getAttribute('data-precio'));
-                const stockMax = parseInt(chk.getAttribute('data-stock'));
-
-                const existente = carritoProductos.find(item => item.id === id);
-                if (existente) {
-                    if (existente.cantidad < stockMax) {
-                        existente.cantidad += 1;
-                    }
-                } else if (stockMax > 0) {
-                    carritoProductos.push({
-                        id: id,
-                        nombre: nombre,
-                        precioUnitario: precio,
-                        cantidad: 1,
-                        stockMax: stockMax
-                    });
+        // V2: refresca por fila lo que ya hay en el carrito y el stock
+        // restante (existencia − en carrito), como renderizarTablaModal()
+        // del original. El badge es verde si queda stock y rojo si queda 0,
+        // y el checkbox se deshabilita cuando no queda nada.
+        function actualizarDisponibleModal() {
+            document.querySelectorAll('#tbodyModalProductos tr[data-idproducto]').forEach(tr => {
+                const id = parseInt(tr.getAttribute('data-idproducto'));
+                const existencia = parseInt(tr.getAttribute('data-existencia')) || 0;
+                const enCarrito = carrito.filter(i => i.idProducto === id).reduce((acc, i) => acc + i.cantidad, 0);
+                const restante = Math.max(0, existencia - enCarrito);
+                const badge = tr.querySelector('.badge-disponible');
+                if (badge) {
+                    badge.textContent = restante;
+                    badge.classList.toggle('bg-success', restante > 0);
+                    badge.classList.toggle('bg-danger', restante <= 0);
+                }
+                const etiqueta = tr.querySelector('.etiqueta-en-carrito');
+                if (etiqueta) etiqueta.textContent = enCarrito > 0 ? '(' + enCarrito + ' en carrito)' : '';
+                const chk = tr.querySelector('.check-prod-modal');
+                if (chk) {
+                    chk.disabled = restante <= 0;
+                    if (restante <= 0) chk.checked = false;
                 }
             });
+        }
+
+        function seleccionarProductoModal(idProducto) {
+            // V2: solo sincroniza el <select> con el último producto tocado.
+            // Los checkboxes son independientes: ya NO se desmarcan los demás.
+            const sel = document.getElementById('selProducto');
+            if (!sel) return;
+            sel.value = String(idProducto);
+        }
+
+        function agregarProductosSeleccionados() {
+            const selPromo = document.getElementById('selPromocion');
+            const idPromocion = (selPromo && selPromo.value) ? parseInt(selPromo.value) : null;
+            const checks = document.querySelectorAll('.check-prod-modal:checked');
+
+            if (checks.length === 0) {
+                if (!agregarAlCarrito()) return;
+            } else {
+                // V2 (original): +1 por cada checkbox marcado, sin importar
+                // la cantidad del input (esa solo aplica al alta individual
+                // del <select> cuando no hay nada marcado).
+                let agregados = 0;
+                checks.forEach(chk => {
+                    const ok = agregarProductoAlCarrito(
+                        parseInt(chk.value),
+                        chk.getAttribute('data-nombre'),
+                        parseFloat(chk.getAttribute('data-precio')),
+                        parseInt(chk.getAttribute('data-stock')),
+                        1,
+                        idPromocion
+                    );
+                    if (ok) agregados++;
+                });
+                if (agregados === 0) return;
+            }
 
             bootstrap.Modal.getInstance(document.getElementById('modalBusquedaProductos')).hide();
-            actualizarTablaCarrito();
-            calcularTotalesGlobales();
         }
 
-        // ================= 3. CARRITO Y CANTIDADES =================
-        function cambiarCantidad(id, delta) {
-            const item = carritoProductos.find(i => i.id === id);
-            if (!item) return;
-
-            item.cantidad += delta;
-            if (item.cantidad <= 0) {
-                carritoProductos = carritoProductos.filter(i => i.id !== id);
-            } else if (item.cantidad > item.stockMax) {
-                item.cantidad = item.stockMax;
-                mostrarAlerta(`Stock máximo alcanzado para "${item.nombre}" (${item.stockMax} disponibles).`, "warning");
-            }
-
-            actualizarTablaCarrito();
-            calcularTotalesGlobales();
-        }
-
-        function eliminarDelCarrito(id) {
-            carritoProductos = carritoProductos.filter(i => i.id !== id);
-            actualizarTablaCarrito();
-            calcularTotalesGlobales();
-        }
-
-        function actualizarTablaCarrito() {
-            const tbody = document.getElementById('tbodyCarrito');
-            const containerOculto = document.getElementById('productosContainerOculto');
-            tbody.innerHTML = '';
-            containerOculto.innerHTML = '';
-
-            if (carritoProductos.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-4">No hay productos agregados. Usa "Búsqueda de Producto".</td></tr>`;
-                return;
-            }
-
-            carritoProductos.forEach((item, index) => {
-                const totalLinea = item.precioUnitario * item.cantidad;
-
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td class="ps-3 fw-medium">${item.nombre}</td>
-                    <td class="text-center">
-                        <div class="input-group input-group-sm justify-content-center">
-                            <button type="button" class="btn btn-outline-secondary px-2" onclick="cambiarCantidad(${item.id}, -1)">-</button>
-                            <span class="px-3 py-1 bg-light border fw-semibold">${item.cantidad}</span>
-                            <button type="button" class="btn btn-outline-secondary px-2" onclick="cambiarCantidad(${item.id}, 1)">+</button>
-                        </div>
-                    </td>
-                    <td class="text-end pe-3 fw-bold">$${totalLinea.toFixed(2)} MXN</td>
-                    <td class="text-center">
-                        <button type="button" class="btn btn-sm text-danger" onclick="eliminarDelCarrito(${item.id})"><i class="bi bi-trash"></i></button>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-
-                // Generar inputs indexados para que ASP.NET Core los vincule a List<ItemVentaDto> Items
-                const inputId = document.createElement('input');
-                inputId.type = 'hidden';
-                inputId.name = `Items[${index}].ProductoId`;
-                inputId.value = item.id;
-                containerOculto.appendChild(inputId);
-
-                const inputCant = document.createElement('input');
-                inputCant.type = 'hidden';
-                inputCant.name = `Items[${index}].Cantidad`;
-                inputCant.value = item.cantidad;
-                containerOculto.appendChild(inputCant);
-            });
-        }
-
-        // ================= 4. CÁLCULO DE TOTALES =================
-        function calcularTotalesGlobales() {
-            let subtotalProductos = carritoProductos.reduce((acc, item) => acc + (item.precioUnitario * item.cantidad), 0);
-
-            const incluyeExamen = document.getElementById('incluyeExamen').checked;
-            let costoExamen = incluyeExamen ? precioExamenBase : 0.00;
-            
-            // Bonificación real: solo si incluye examen y el cliente tiene receta vigente (<= 30 días)
-            let bonificacion = (incluyeExamen && clienteTieneBonificacion) ? precioExamenBase : 0.00;
-
-            let totalCobrar = Math.max(0, subtotalProductos + costoExamen - bonificacion);
-
-            document.getElementById('lblSubtotal').textContent = `$${subtotalProductos.toFixed(2)} MXN`;
-            document.getElementById('lblCostoExamen').textContent = `$${costoExamen.toFixed(2)} MXN`;
-            document.getElementById('lblBonificacion').textContent = `-$${bonificacion.toFixed(2)} MXN`;
-            document.getElementById('lblTotalCobrar').textContent = `$${totalCobrar.toFixed(2)} MXN`;
-            document.getElementById('totalVentaInput').value = totalCobrar.toFixed(2);
-        }
-
-        // ================= 5. VALIDACIÓN Y COBRO ASÍNCRONO (AJAX) =================
+        // ================= 5. VALIDACIÓN Y MODAL DE COBRO =================
         function validarYMostrarModalPago() {
-            const clienteId = document.getElementById('clienteId').value;
+            const clienteId = document.getElementById('IdCliente').value;
             const total = parseFloat(document.getElementById('totalVentaInput').value) || 0;
+            const cobrarExamen = document.getElementById('chkCobrarExamen').checked;
 
             if (!clienteId || parseInt(clienteId) <= 0) {
-                mostrarAlerta("Por favor selecciona un cliente válido de la lista desplegable.", "danger");
+                mostrarAlerta("Por favor busca y selecciona un cliente válido.", "danger");
                 return;
             }
-            if (carritoProductos.length === 0) {
-                mostrarAlerta("Debes agregar al menos un producto al carrito.", "danger");
+            if (carrito.length === 0 && !cobrarExamen) {
+                mostrarAlerta("Agrega al menos un producto o marca el cobro de examen visual.", "danger");
                 return;
             }
             if (total <= 0) {
                 mostrarAlerta("El total a cobrar debe ser mayor a $0.00 MXN.", "warning");
                 return;
             }
+            if (document.querySelectorAll('.fila-pago').length === 0) {
+                mostrarAlerta("Agrega al menos una forma de pago.", "danger");
+                return;
+            }
 
             cerrarAlerta();
-            const formaPago = document.getElementById('formaPago').value;
             document.getElementById('modalMontoTotalTexto').textContent = `$${total.toFixed(2)} MXN`;
 
+            const filas = document.querySelectorAll('.fila-pago');
             const seccionEfectivo = document.getElementById('seccionEfectivo');
             const seccionElectronico = document.getElementById('seccionElectronico');
+            const listaPagos = document.getElementById('listaPagosModal');
 
-            if (formaPago === 'Efectivo') {
-                seccionEfectivo.classList.remove('d-none');
-                seccionElectronico.classList.add('d-none');
-                document.getElementById('inputEfectivoRecibido').value = '';
-                document.getElementById('lblCambioDevolver').textContent = '$0.00 MXN';
+            if (filas.length === 1) {
+                const forma = filas[0].querySelector('.sel-forma-pago').value;
+                listaPagos.classList.add('d-none');
+                if (forma === 'Efectivo') {
+                    seccionEfectivo.classList.remove('d-none');
+                    seccionElectronico.classList.add('d-none');
+                    document.getElementById('inputEfectivoRecibido').value = '';
+                    document.getElementById('lblCambioDevolver').textContent = '$0.00 MXN';
+                } else {
+                    seccionEfectivo.classList.add('d-none');
+                    seccionElectronico.classList.remove('d-none');
+                    document.getElementById('lblMetodoPagoText').textContent = forma;
+                    document.getElementById('inputReferenciaUnica').value = filas[0].querySelector('.inp-ref-pago').value || '';
+                }
             } else {
                 seccionEfectivo.classList.add('d-none');
-                seccionElectronico.classList.remove('d-none');
-                document.getElementById('lblMetodoPagoText').textContent = formaPago;
+                seccionElectronico.classList.add('d-none');
+                listaPagos.classList.remove('d-none');
+                listaPagos.innerHTML = Array.from(filas).map(f => {
+                    const forma = f.querySelector('.sel-forma-pago').value;
+                    const monto = parseFloat(f.querySelector('.inp-monto-pago').value) || 0;
+                    return `<div class="d-flex justify-content-between small"><span>${forma}</span><strong>$${monto.toFixed(2)}</strong></div>`;
+                }).join('');
             }
 
             new bootstrap.Modal(document.getElementById('modalProcesarCobro')).show();
@@ -610,66 +969,39 @@
             }
         }
 
-        function ejecutarCobroAjax() {
-            const formaPago = document.getElementById('formaPago').value;
-            if (formaPago === 'Efectivo') {
-                const total = parseFloat(document.getElementById('totalVentaInput').value) || 0;
-                const recibido = parseFloat(document.getElementById('inputEfectivoRecibido').value) || 0;
-                if (recibido < total) {
-                    alert("La cantidad recibida en efectivo es menor al total a cobrar.");
-                    return;
+        function confirmarCobro() {
+            const total = parseFloat(document.getElementById('totalVentaInput').value) || 0;
+            const filas = document.querySelectorAll('.fila-pago');
+            if (filas.length === 0) {
+                Swal.fire('Atención', 'Agrega al menos una forma de pago.', 'warning');
+                return;
+            }
+
+            if (filas.length === 1) {
+                const forma = filas[0].querySelector('.sel-forma-pago').value;
+                if (forma === 'Efectivo' && !document.getElementById('seccionEfectivo').classList.contains('d-none')) {
+                    const recibido = parseFloat(document.getElementById('inputEfectivoRecibido').value) || 0;
+                    if (recibido < total) {
+                        Swal.fire('Atención', 'La cantidad recibida en efectivo es menor al total a cobrar.', 'warning');
+                        return;
+                    }
+                } else if (forma !== 'Efectivo' && !document.getElementById('seccionElectronico').classList.contains('d-none')) {
+                    const refModal = document.getElementById('inputReferenciaUnica').value.trim();
+                    const refFila = filas[0].querySelector('.inp-ref-pago');
+                    if (refModal) refFila.value = refModal;
+                    if (!refFila.value.trim()) {
+                        Swal.fire('Atención', 'El pago con ' + forma + ' necesita su referencia (autorización o folio).', 'warning');
+                        return;
+                    }
                 }
             }
 
-            const btnConfirmar = document.getElementById('btnConfirmarAjax');
+            const btnConfirmar = document.getElementById('btnConfirmarCobro');
             btnConfirmar.disabled = true;
             btnConfirmar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Procesando...';
 
-            const form = document.getElementById('formVenta');
-            const formData = new FormData(form);
-
-            fetch('?handler=ProcesarVenta', {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]')?.value || ''
-                }
-            })
-            .then(async response => {
-                if (!response.ok) {
-                    const errorText = await response.text();
-                    throw new Error(errorText || "Error al procesar la venta.");
-                }
-                return response.json();
-            })
-            .then(data => {
-                bootstrap.Modal.getInstance(document.getElementById('modalProcesarCobro')).hide();
-
-                if (data.success) {
-                    mostrarAlerta(`${data.mensaje} Total cobrado: $${data.montoCobrado.toFixed(2)} MXN`, "success");
-                    resetearFormularioCompleto();
-                } else {
-                    mostrarAlerta("No se pudo completar el cobro.", "warning");
-                }
-            })
-            .catch(error => {
-                bootstrap.Modal.getInstance(document.getElementById('modalProcesarCobro')).hide();
-                mostrarAlerta(error.message, "danger");
-            })
-            .finally(() => {
-                btnConfirmar.disabled = false;
-                btnConfirmar.innerHTML = '<i class="bi bi-check-circle me-1"></i> Confirmar y Cobrar';
-            });
-        }
-
-        function resetearFormularioCompleto() {
-            document.getElementById('formVenta').reset();
-            document.getElementById('clienteId').value = '';
-            document.getElementById('badgeBonificacion').classList.add('d-none');
-            carritoProductos = [];
-            clienteTieneBonificacion = false;
-            actualizarTablaCarrito();
-            calcularTotalesGlobales();
+            prepararEnvioVenta();
+            document.getElementById('formVenta').submit();
         }
 
         function mostrarAlerta(mensaje, tipo) {
@@ -683,5 +1015,84 @@
         function cerrarAlerta() {
             document.getElementById('alertaResultado').classList.add('d-none');
         }
+
+        // Cierra el modal de venta exitosa y deja el formulario limpio
+        // para la siguiente venta.
+        function nuevaVenta() {
+            var modalEl = document.getElementById('modalVentaExito');
+            var modal = bootstrap.Modal.getInstance(modalEl);
+            if (modal) modal.hide();
+            document.getElementById('formVenta').reset();
+            document.getElementById('IdCliente').value = '';
+            document.getElementById('inputNombreCliente').value = '';
+            document.getElementById('inputTelefonoCliente').value = '';
+            document.getElementById('inputNuevoClienteNombre').value = '';
+            document.getElementById('inputNuevoClienteTel').value = '';
+            document.getElementById('msgClienteRapido').textContent = '';
+            carrito = [];
+            renderCarrito();
+            resetBonificacion();
+            toggleAuthDescuento();
+            togglePagoCombinado();
+            document.getElementById('contenedorPagos').innerHTML = '';
+            agregarFilaPago(0);
+        }
+
+        // V11 (decisión 7a): si el POST falló, el servidor guardó el estado
+        // en TempData y la vista repinta carrito, pagos, cliente y campos.
+        function restaurarEstadoVenta(items, pagos, cliente, formulario) {
+            try {
+                if (formulario) {
+                    document.getElementById('chkCobrarExamen').checked = !!formulario.cobrarExamen;
+                    document.getElementById('inpDescManual').value = formulario.descuentoMonto || 0;
+                    const selTipo = document.getElementById('inputDescTipo');
+                    if (selTipo && formulario.descuentoTipo) selTipo.value = formulario.descuentoTipo;
+                    const mot = document.getElementById('MotivoDescuentoManual');
+                    if (mot && formulario.motivoDescuento) mot.value = formulario.motivoDescuento;
+                }
+                if (cliente) {
+                    document.getElementById('IdCliente').value = cliente.id;
+                    document.getElementById('inputNombreCliente').value = cliente.nombre || '';
+                    document.getElementById('inputTelefonoCliente').value = cliente.telefono || '';
+                    verificarBonificacionCliente(cliente.id);
+                }
+                (items || []).forEach(it => {
+                    if (it.nombre) agregarProductoAlCarrito(it.idProducto, it.nombre, parseFloat(it.precio), parseInt(it.stock), parseInt(it.cantidad), it.idPromocion || null);
+                });
+                document.getElementById('contenedorPagos').innerHTML = '';
+                (pagos || []).forEach(p => {
+                    agregarFilaPago(parseFloat(p.monto) || 0);
+                    const filas = document.querySelectorAll('.fila-pago');
+                    const f = filas[filas.length - 1];
+                    if (f) {
+                        f.querySelector('.sel-forma-pago').value = p.formaPago || 'Efectivo';
+                        f.querySelector('.inp-ref-pago').value = p.referencia || '';
+                    }
+                });
+                if (!pagos || pagos.length === 0) agregarFilaPago(0);
+                toggleAuthDescuento();
+                recalcularTotales();
+            } catch (e) { /* si algo falla, se sigue con el formulario vacío */ }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (document.getElementById('contenedorPagos')) {
+                agregarFilaPago(0);
+            }
+            inicializarBusquedaCliente();
+            @if (TempData["CarritoRehidratar"] != null)
+            {
+                <text>
+            restaurarEstadoVenta(@Html.Raw(TempData["CarritoRehidratar"]?.ToString() ?? "[]"), @Html.Raw(TempData["PagosRehidratar"]?.ToString() ?? "[]"), @Html.Raw(TempData["ClienteRehidratar"]?.ToString() ?? "null"), @Html.Raw(TempData["FormularioRehidratar"]?.ToString() ?? "null"));
+                </text>
+            }
+            @if (TempData["VentaExitosaFolio"] != null)
+            {
+                <text>
+            var modalExitoEl = document.getElementById('modalVentaExito');
+            if (modalExitoEl) new bootstrap.Modal(modalExitoEl).show();
+                </text>
+            }
+        });
     </script>
 }

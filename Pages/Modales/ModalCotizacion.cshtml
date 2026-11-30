@@ -1,294 +1,81 @@
-@model Proyecto.Pages.CotizacionModel
+@model Proyecto.Pages.cotizacionModel
 
-<!-- Modal HU-10: Cotización de Lente Graduado y Productos -->
-<div class="modal fade" id="modalCotizacion" tabindex="-1" aria-labelledby="modalCotizacionLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content">
+<!-- Modal Convertir Cotización a Pedido -->
+<div class="modal fade" id="modalConvertirPedido" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
             <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title" id="modalCotizacionLabel">
-                    <i class="bi bi-file-earmark-medical me-2"></i> Cotización de Lente Graduado y Productos (HU-10)
-                </h5>
+                <h5 class="modal-title fw-bold"><i class="bi bi-file-earmark-medical me-2"></i>Generar Orden de Pedido y Cobrar Anticipo</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            
-            <div class="modal-body">
-                <!-- Alerta: Estado de Receta -->
-                <div id="alertaRecetaModal" class="alert alert-warning d-none" role="alert">
-                    <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                    <span id="mensajeRecetaModal">La receta seleccionada presenta observaciones.</span>
+            <div class="modal-body small">
+                <div class="mb-3">
+                    <label asp-for="IdLaboratorio" class="form-label fw-bold">Laboratorio Óptico Asignado *</label>
+                    <select asp-for="IdLaboratorio" class="form-select">
+                        <option value="">-- Selecciona laboratorio --</option>
+                        @foreach (var l in Model.LaboratoriosActivos)
+                        {
+                            <option value="@l.IdLaboratorio">@l.Nombre (@l.TipoLaboratorio - @l.TiempoEntrega)</option>
+                        }
+                    </select>
                 </div>
 
-                <form id="formCotizacionModal" method="post" asp-page="/cotizacion" asp-page-handler="GuardarCotizacion">
-                    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
-
-                    <!-- Sección 1: Cliente y Receta -->
-                    <div class="row g-3 mb-4">
-                        <div class="col-md-6">
-                            <label asp-for="Input.IdCliente" class="form-label fw-bold">Cliente <span class="text-danger">*</span></label>
-                            <select asp-for="Input.IdCliente" asp-items="Model.ClientesSelectList" class="form-select" id="clienteSelectModal" onchange="cargarRecetasClienteModal(this.value)" required>
-                                <option value="" selected disabled>Seleccione un cliente...</option>
-                            </select>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label asp-for="Input.IdReceta" class="form-label fw-bold">Receta del Optometrista <span class="text-danger">*</span></label>
-                            <!-- Agregado disabled por defecto -->
-                            <select asp-for="Input.IdReceta" class="form-select" id="recetaSelectModal" onchange="validarSeleccionPrevia()" disabled required>
-                                <option value="" selected disabled>Primero seleccione un cliente...</option>
-                            </select>
-                        </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label asp-for="TelefonoContacto" class="form-label fw-bold">Teléfono de Aviso *</label>
+                        <input asp-for="TelefonoContacto" id="inpTelPedidoModal" maxlength="20" class="form-control" />
                     </div>
+                    <div class="col-6">
+                        <label asp-for="FechaPromesa" class="form-label fw-bold">Fecha Promesa Entrega</label>
+                        <input asp-for="FechaPromesa" type="date" value="@DateTime.Today.AddDays(5).ToString("yyyy-MM-dd")" class="form-control" />
+                    </div>
+                </div>
 
-                    <!-- Sección 2: Selección por Categorías y Productos (Bloqueados por defecto) -->
-                    <div class="card mb-4 border-secondary" id="seccionProductosCard">
-                        <div class="card-header bg-secondary text-white fw-bold">
-                            Selección de Productos por Categoría <span id="avisoBloqueo" class="text-warning small ms-2">(Seleccione cliente y receta para desbloquear)</span>
-                        </div>
-                        <div class="card-body">
-                            <div class="row g-3 mb-3">
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold">1. Seleccionar Categoría</label>
-                                    <!-- Agregado disabled por defecto -->
-                                    <select id="selectCategoriaModal" class="form-select" onchange="cargarProductosPorCategoriaModal(this.value)" disabled>
-                                        <option value="" selected disabled>Seleccione una categoría...</option>
-                                        @foreach (var cat in Model.CategoriasSelectList)
-                                        {
-                                            <option value="@cat.Value">@cat.Text</option>
-                                        }
-                                    </select>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold">2. Seleccionar Producto</label>
-                                    <!-- Agregado disabled por defecto -->
-                                    <select id="selectProductoModal" class="form-select" disabled>
-                                        <option value="" selected disabled>Primero seleccione una categoría...</option>
-                                    </select>
-                                </div>
+                <div class="alert alert-info py-2 mb-3">
+                    Anticipo mínimo requerido (@Model.PorcentajeAnticipoMinimo%): <strong id="lblAnticipoMinimoModal">$0.00</strong>
+                </div>
+
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label asp-for="AnticipoMonto" class="form-label fw-bold">Monto de Anticipo ($) *</label>
+                        <input asp-for="AnticipoMonto" id="inpAnticipoModal" type="number" step="0.01" min="0" class="form-control" />
+                    </div>
+                    <div class="col-6">
+                        <label asp-for="FormaPagoAnticipo" class="form-label fw-bold">Forma de Pago *</label>
+                        <select asp-for="FormaPagoAnticipo" class="form-select">
+                            <option value="Efectivo">Efectivo</option>
+                            <option value="Tarjeta">Tarjeta</option>
+                            <option value="Transferencia">Transferencia</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="secAnticipoMenorModal" class="p-2 bg-warning-subtle border rounded mt-2 d-none">
+                    <div class="fw-bold mb-1">Anticipo menor al mínimo — se pide autorización al encargado</div>
+                    <div class="mb-2">
+                        <label asp-for="MotivoAnticipoMenor" class="form-label fw-semibold">Razón *</label>
+                        <textarea asp-for="MotivoAnticipoMenor" id="txtMotivoAnticipoModal" rows="2" class="form-control form-control-sm" placeholder="Ej. cliente frecuente, pago en dos partes..."></textarea>
+                    </div>
+                    @if (!User.IsInRole("Encargado"))
+                    {
+                        <div class="row g-1 mb-1">
+                            <div class="col-6">
+                                <input asp-for="EncargadoUsuario" class="form-control form-control-sm" placeholder="Usuario Encargado" />
                             </div>
-                            <div class="text-end">
-                                <!-- Agregado disabled por defecto -->
-                                <button type="button" class="btn btn-success btn-sm" id="btnAgregarApartado" onclick="agregarAlApartadoModal()" disabled>
-                                    <i class="bi bi-plus-circle me-1"></i> Añadir al Apartado
-                                </button>
+                            <div class="col-6">
+                                <input asp-for="EncargadoContrasena" type="password" class="form-control form-control-sm" placeholder="Contraseña" />
                             </div>
                         </div>
-                    </div>
-
-                    <!-- Sección 3: Apartado de Productos Seleccionados -->
-                    <div class="card mb-4 border-dark">
-                        <div class="card-header bg-dark text-white fw-bold">
-                            Apartado / Productos a Cobrar
-                        </div>
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-bordered table-striped align-middle" id="tablaApartadoModal">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Producto</th>
-                                            <th>Precio Unitario</th>
-                                            <th class="text-center">Acciones</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr id="filaVaciaModal">
-                                            <td colspan="3" class="text-center text-muted">No hay productos agregados en el apartado.</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Total -->
-                    <div class="card bg-light border-primary">
-                        <div class="card-body d-flex justify-content-between align-items-center">
-                            <small class="text-muted">* Una cotización guardada tiene una vigencia exacta de <strong>15 días</strong>[cite: 8].</small>
-                            <div class="text-end">
-                                <span class="text-uppercase fw-bold text-secondary">Total a Cobrar:</span>
-                                <h3 class="text-primary fw-bold mb-0" id="lblTotalModal">$0.00</h3>
-                                <input type="hidden" asp-for="Input.TotalCalculado" id="totalCalculadoInputModal" />
-                            </div>
-                        </div>
-                    </div>
-                </form>
+                        <input asp-for="IdAutorizacionAprobada" type="number" class="form-control form-control-sm" placeholder="O folio de autorización aprobada" />
+                        <small class="text-muted">Si la aprobación es reciente, el sistema la encuentra solo y el folio no hace falta.</small>
+                    }
+                </div>
             </div>
-
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-primary" onclick="validarYEnviarModal()">
-                    <i class="bi bi-save me-1"></i> Guardar y Cobrar Cotización
+                <button type="submit" class="btn btn-success fw-bold" onclick="document.getElementById('inpConvertirPedido').value='true'">
+                    Confirmar Pedido y Cobrar
                 </button>
             </div>
         </div>
     </div>
 </div>
-
-<script>
-    let productosApartadoModal = [];
-
-    function cargarRecetasClienteModal(idCliente) {
-        if (!idCliente) return;
-        
-        // Bloquear y limpiar al cambiar de cliente
-        bloquearSeccionProductos();
-        document.getElementById('recetaSelectModal').innerHTML = '<option value="" selected disabled>Cargando recetas...</option>';
-        document.getElementById('recetaSelectModal').disabled = true;
-
-        fetch(`/cotizacion?handler=RecetasPorCliente&idCliente=${idCliente}`)
-            .then(response => response.json())
-            .then(data => {
-                const select = document.getElementById('recetaSelectModal');
-                const alerta = document.getElementById('alertaRecetaModal');
-                select.innerHTML = '<option value="" selected disabled>Seleccione una receta...</option>';
-                
-                if (data.length === 0) {
-                    alerta.classList.remove('d-none');
-                    select.disabled = true;
-                    return;
-                }
-                alerta.classList.add('d-none');
-                select.disabled = false; // Habilitar select de receta solo si hay datos
-
-                data.forEach(r => {
-                    let texto = `Receta del ${r.fechaStr} (Vigencia: ${r.vigenciaStr})`;
-                    if (r.esVencida) texto += " - [VENCIDA]";
-                    const opt = document.createElement('option');
-                    opt.value = r.idReceta;
-                    opt.textContent = texto;
-                    select.appendChild(opt);
-                });
-            });
-    }
-
-    function validarSeleccionPrevia() {
-        const cliente = document.getElementById('clienteSelectModal').value;
-        const receta = document.getElementById('recetaSelectModal').value;
-
-        if (cliente && receta) {
-            // Desbloquear sección de productos
-            document.getElementById('selectCategoriaModal').disabled = false;
-            document.getElementById('avisoBloqueo').classList.add('d-none');
-        } else {
-            bloquearSeccionProductos();
-        }
-    }
-
-    function bloquearSeccionProductos() {
-        const catSelect = document.getElementById('selectCategoriaModal');
-        const prodSelect = document.getElementById('selectProductoModal');
-        const btnAgregar = document.getElementById('btnAgregarApartado');
-        
-        catSelect.disabled = true;
-        catSelect.value = "";
-        
-        prodSelect.disabled = true;
-        prodSelect.innerHTML = '<option value="" selected disabled>Primero seleccione una categoría...</option>';
-        
-        btnAgregar.disabled = true;
-        document.getElementById('avisoBloqueo').classList.remove('d-none');
-    }
-
-    function cargarProductosPorCategoriaModal(idCategoria) {
-        if (!idCategoria) return;
-
-        fetch(`/cotizacion?handler=ProductosPorCategoria&idCategoria=${idCategoria}`)
-            .then(response => response.json())
-            .then(data => {
-                const select = document.getElementById('selectProductoModal');
-                select.disabled = false;
-                select.innerHTML = '<option value="" selected disabled>Seleccione un producto...</option>';
-                
-                if (data.length === 0) {
-                    select.innerHTML += '<option value="" disabled>-- No hay productos en esta categoría --</option>';
-                    return;
-                }
-
-                data.forEach(p => {
-                    const opt = document.createElement('option');
-                    opt.value = p.idProducto;
-                    opt.textContent = `${p.nombre} - $${p.precio.toFixed(2)} (Existencia: ${p.existencia})`;
-                    opt.dataset.nombre = p.nombre;
-                    opt.dataset.precio = p.precio;
-                    select.appendChild(opt);
-                });
-            });
-    }
-
-    function agregarAlApartadoModal() {
-        const selectProd = document.getElementById('selectProductoModal');
-        const selectedOption = selectProd.options[selectProd.selectedIndex];
-
-        if (!selectProd.value || selectProd.selectedIndex === 0) {
-            Swal.fire('Aviso', 'Seleccione un producto válido.', 'warning');
-            return;
-        }
-
-        const producto = {
-            id: selectProd.value,
-            nombre: selectedOption.dataset.nombre,
-            precio: parseFloat(selectedOption.dataset.precio)
-        };
-
-        productosApartadoModal.push(producto);
-        actualizarTablaApartadoModal();
-
-        // Reiniciar la lista de categorías y productos tras añadir, pero manteniendo el cliente y receta seleccionados
-        document.getElementById('selectCategoriaModal').value = "";
-        const prodSelect = document.getElementById('selectProductoModal');
-        prodSelect.innerHTML = '<option value="" selected disabled>Primero seleccione una categoría...</option>';
-        prodSelect.disabled = true;
-    }
-
-    function eliminarDelApartadoModal(index) {
-        productosApartadoModal.splice(index, 1);
-        actualizarTablaApartadoModal();
-    }
-
-    function actualizarTablaApartadoModal() {
-        const tbody = document.querySelector('#tablaApartadoModal tbody');
-        tbody.innerHTML = '';
-
-        if (productosApartadoModal.length === 0) {
-            tbody.innerHTML = `<tr id="filaVaciaModal"><td colspan="3" class="text-center text-muted">No hay productos agregados en el apartado.</td></tr>`;
-            document.getElementById('lblTotalModal').innerText = '$0.00';
-            document.getElementById('totalCalculadoInputModal').value = 0;
-            return;
-        }
-
-        let totalGeneral = 0;
-
-        productosApartadoModal.forEach((item, index) => {
-            totalGeneral += item.precio;
-            const tr = document.createElement('tr');
-            tr.innerHTML = `
-                <td>${item.nombre}</td>
-                <td>$${item.precio.toFixed(2)}</td>
-                <td class="text-center">
-                    <button type="button" class="btn btn-danger btn-sm" onclick="eliminarDelApartadoModal(${index})">
-                        <i class="bi bi-trash"></i> Quitar
-                    </button>
-                </td>
-            `;
-            tbody.appendChild(tr);
-        });
-
-        document.getElementById('lblTotalModal').innerText = `$${totalGeneral.toFixed(2)} MXN`;
-        document.getElementById('totalCalculadoInputModal').value = totalGeneral;
-    }
-
-    function validarYEnviarModal() {
-        const cliente = document.getElementById('clienteSelectModal').value;
-        const receta = document.getElementById('recetaSelectModal').value;
-
-        if (!cliente || !receta) {
-            Swal.fire('Atención', 'Debe seleccionar obligatoriamente un cliente y su receta médica antes de guardar.', 'warning');
-            return;
-        }
-
-        if (productosApartadoModal.length === 0) {
-            Swal.fire('Atención', 'Debe agregar al menos un producto al apartado antes de guardar.', 'warning');
-            return;
-        }
-        document.getElementById('formCotizacionModal').submit();
-    }
-</script>

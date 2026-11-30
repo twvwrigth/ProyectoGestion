@@ -5,23 +5,6 @@
 }
 
 <div class="container-fluid py-4">
-    <!-- Alertas de Éxito y Error -->
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show shadow-sm mb-3" role="alert">
-            <i class="bi bi-check-circle-fill me-2"></i> @TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-
-    @if (TempData["ErrorMessage"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show shadow-sm mb-3" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i> @TempData["ErrorMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-
     <!-- Tabla Principal con Encabezado: Título a la izquierda, Controles alineados a la derecha -->
     <div class="card shadow-sm border-0">
         <div class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
@@ -43,7 +26,7 @@
                         <input type="search" 
                                asp-for="Buscar" 
                                class="form-control border-0 bg-transparent shadow-none px-1" 
-                               placeholder="Buscar nombre, correo, lab..." />
+                               placeholder="Buscar nombre, usuario, ID o laboratorio..." />
                         @if (!string.IsNullOrWhiteSpace(Model.Buscar))
                         {
                             <a asp-page="/GestionDeEmpleados" 
@@ -108,9 +91,9 @@
                             <div class="mb-3">
                                 <label class="form-label small fw-bold mb-1">Estado</label>
                                 <select asp-for="FiltroEstado" class="form-select form-select-sm">
-                                    <option value="">-- Todos los Estados --</option>
-                                    <option value="activo">Solo Activos</option>
-                                    <option value="inactivo">Solo Inactivos</option>
+                                    <option value="">-- Todos --</option>
+                                    <option value="activo">Activo</option>
+                                    <option value="inactivo">Inactivo</option>
                                 </select>
                             </div>
 
@@ -140,7 +123,7 @@
                         <tr>
                             <th scope="col" class="ps-3">ID</th>
                             <th scope="col">Nombre</th>
-                            <th scope="col">Correo</th>
+                            <th scope="col">Usuario</th>
                             <th scope="col">Rol</th>
                             <th scope="col">Laboratorio</th>
                             <th scope="col">Estado</th>
@@ -153,7 +136,7 @@
                             @foreach (var emp in Model.EmpleadosList)
                             {
                                 <tr>
-                                    <td class="ps-3 text-muted fw-bold">#@emp.IdEmpleado</td>
+                                    <td class="ps-3 text-muted fw-bold">EMP-@emp.IdEmpleado.ToString("D6")</td>
                                     <td class="fw-medium">@emp.Nombre</td>
                                     <td>@emp.Usuario</td>
                                     <td>
@@ -224,7 +207,7 @@
     <script>
         document.addEventListener("DOMContentLoaded", function () {
             
-            // 1. Autogenerar contraseña temporal al escribir el Correo
+            // 1. Autogenerar contraseña temporal al escribir el Usuario
             const inputUsuario = document.getElementById("usuarioEmpleado");
             const inputPass = document.getElementById("contrasenaTemporal");
 

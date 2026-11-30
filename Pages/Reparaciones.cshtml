@@ -1,0 +1,366 @@
+@page
+@model Proyecto.Pages.ReparacionesModel
+@{
+    ViewData["Title"] = "Reparaciones";
+}
+
+<style>
+    /* Al imprimir, solo sale el comprobante, no toda la página. */
+    @@media print {
+        body * {
+            visibility: hidden;
+        }
+
+        #comprobante, #comprobante * {
+            visibility: visible;
+        }
+
+        #comprobante {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            box-shadow: none !important;
+        }
+    }
+</style>
+
+<div class="container mt-4">
+    <h4 class="fw-bold mb-3"><i class="bi bi-wrench me-2"></i>Reparaciones</h4>
+
+    @* Criterio 1: comprobante con folio y fecha estimada, tras el registro. *@
+    @if (Model.Comprobante != null)
+    {
+        <div class="card shadow-sm border-success mb-4" id="comprobante">
+            <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Comprobante de reparación #@Model.Comprobante.FolioReparacion</h5>
+                <button type="button" class="btn btn-light btn-sm d-print-none" onclick="window.print()">🖨️ Imprimir comprobante</button>
+            </div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-3">Folio</dt>
+                    <dd class="col-sm-9 fw-bold">#@Model.Comprobante.FolioReparacion</dd>
+                    <dt class="col-sm-3">Cliente</dt>
+                    <dd class="col-sm-9">@Model.Comprobante.IdClienteNavigation?.Nombre</dd>
+                    <dt class="col-sm-3">Teléfono</dt>
+                    <dd class="col-sm-9">@Model.Comprobante.Telefono</dd>
+                    <dt class="col-sm-3">Lente recibido</dt>
+                    <dd class="col-sm-9">@Model.Comprobante.Descripcion</dd>
+                    <dt class="col-sm-3">Estado en que llega</dt>
+                    <dd class="col-sm-9">@Model.Comprobante.EstadoLentes</dd>
+                    <dt class="col-sm-3">Falla / reparación</dt>
+                    <dd class="col-sm-9">@Model.Comprobante.EstadoFalla</dd>
+                    <dt class="col-sm-3">Precio estimado</dt>
+                    <dd class="col-sm-9 fw-bold">$@Model.Comprobante.PrecioEstimado?.ToString("N2")</dd>
+                    <dt class="col-sm-3">Fecha estimada de entrega</dt>
+                    <dd class="col-sm-9">@Model.Comprobante.FechaEstimada?.ToString("dd/MM/yyyy")</dd>
+                    <dt class="col-sm-3">Fecha de registro</dt>
+                    <dd class="col-sm-9">@Model.Comprobante.FechaRegistro.ToString("dd/MM/yyyy")</dd>
+                    <dt class="col-sm-3">Recibió</dt>
+                    <dd class="col-sm-9">@Model.Comprobante.IdEmpleadoNavigation?.Nombre</dd>
+                </dl>
+            </div>
+        </div>
+    }
+
+    @if (!User.IsInRole("Laboratorista"))
+    {
+        @* Criterio 1 y 2: registro + precio sugerido según el tipo (ajustable). *@
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-dark text-white">
+                <h5 class="mb-0">Recibir reparación</h5>
+            </div>
+            <div class="card-body">
+                <form method="post" asp-page-handler="CrearReparacion" onsubmit="sincronizarFalla()">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label asp-for="IdCliente" class="form-label fw-bold">Cliente</label>
+                            <select asp-for="IdCliente" class="form-select" onchange="actualizarTelefono(this)" required>
+                                <option value="">Selecciona un cliente…</option>
+                                @foreach (var c in Model.ClientesList)
+                                {
+                                    <option value="@c.IdCliente" data-telefono="@c.Telefono">@c.Nombre</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Telefono" class="form-label fw-bold">Teléfono</label>
+                            <input asp-for="Telefono" type="text" class="form-control" maxlength="15" />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Descripcion" class="form-label fw-bold">Descripción del lente</label>
+                            <input asp-for="Descripcion" type="text" class="form-control" maxlength="50"
+                                   placeholder="Ej. Armazón metálico dorado marca Carrera" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="EstadoLentes" class="form-label fw-bold">Estado en que llega</label>
+                            <input asp-for="EstadoLentes" type="text" class="form-control" maxlength="100"
+                                   placeholder="Ej. Micas rayadas, varilla derecha suelta" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" for="tipoReparacion">Tipo de reparación / falla</label>
+                            <select class="form-select" id="tipoReparacion" name="tipoReparacion" onchange="actualizarPrecio(this)" required>
+                                <option value="">Selecciona el tipo…</option>
+                                <option value="Soldadura de puente" data-precio="180.00">Soldadura de puente — $180.00 sugerido</option>
+                                <option value="Cambio de tornillos y ajuste de varillas" data-precio="80.00">Cambio de tornillos y ajuste de varillas — $80.00 sugerido</option>
+                                <option value="Cambio de tornillos" data-precio="40.00">Cambio de tornillos — $40.00 sugerido</option>
+                                <option value="Ajuste de varillas" data-precio="50.00">Ajuste de varillas — $50.00 sugerido</option>
+                                <option value="Cambio de plaquetas" data-precio="60.00">Cambio de plaquetas — $60.00 sugerido</option>
+                                <option value="Limpieza y ajuste general" data-precio="50.00">Limpieza y ajuste general — $50.00 sugerido</option>
+                                <option value="Otro" data-precio="0.00">Otro — $0.00 sugerido</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6" id="divFallaOtro" style="display:none;">
+                            <label class="form-label fw-bold" for="fallaOtro">Describe la falla</label>
+                            <input type="text" class="form-control" id="fallaOtro" name="fallaOtro" maxlength="50" oninput="sincronizarFalla()" />
+                        </div>
+                        <input type="hidden" asp-for="EstadoFalla" id="EstadoFalla" />
+                        <div class="col-md-6">
+                            <label asp-for="PrecioEstimado" class="form-label fw-bold">Precio estimado $</label>
+                            <input asp-for="PrecioEstimado" type="number" class="form-control"
+                                   min="0" step="0.01" value="0" required />
+                            <div class="form-text">Precio sugerido según el tipo; se puede ajustar.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="FechaEstimada" class="form-label fw-bold">Fecha estimada de entrega</label>
+                            <input asp-for="FechaEstimada" type="date" class="form-control"
+                                   value="@DateTime.Today.AddDays(7).ToString("yyyy-MM-dd")" required />
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary mt-3">Registrar reparación</button>
+                </form>
+            </div>
+        </div>
+    }
+
+    @* Búsqueda por nombre/teléfono + filtro por estado + mostrar entregadas. *@
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" class="d-flex flex-wrap gap-2 align-items-end">
+                <input type="hidden" name="verEntregadas" value="@(Model.VerEntregadas ? "true" : "false")" />
+                <div class="flex-grow-1">
+                    <label class="form-label fw-bold" for="buscar">Buscar reparación</label>
+                    <input type="search" class="form-control" id="buscar" name="buscar" value="@Model.Buscar"
+                           placeholder="Nombre del cliente o teléfono…" />
+                </div>
+                <div>
+                    <label class="form-label fw-bold" for="estado">Estado</label>
+                    <select class="form-select" id="estado" name="estado">
+                        @foreach (var e in new[] { "Todos", "Recibida", "En reparación", "En taller", "Lista", "Lista para entrega", "No reparable", "Entregada" })
+                        {
+                            <option value="@e" selected="@(Model.EstadoFiltro == e ? "selected" : null)">@e</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">🔍 Buscar</button>
+                <a class="btn btn-outline-secondary" asp-page="/Reparaciones">Limpiar</a>
+            </form>
+            <div class="mt-3">
+                @if (Model.VerEntregadas)
+                {
+                    <a class="btn btn-outline-secondary btn-sm" asp-page="/Reparaciones"
+                       asp-route-buscar="@Model.Buscar" asp-route-estado="@Model.EstadoFiltro" asp-route-verEntregadas="false">
+                        🙈 Ocultar entregadas
+                    </a>
+                }
+                else
+                {
+                    <a class="btn btn-outline-primary btn-sm" asp-page="/Reparaciones"
+                       asp-route-buscar="@Model.Buscar" asp-route-estado="@Model.EstadoFiltro" asp-route-verEntregadas="true">
+                        📦 Mostrar entregadas (@Model.EntregadasOcultas ocultas)
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
+
+    @* Criterio 3: seguimiento por estado, con fecha y usuario en el historial. *@
+    <div class="card shadow-sm">
+        <div class="card-header bg-dark text-white">
+            <h5 class="mb-0">Seguimiento de reparaciones (@Model.ReparacionesList.Count)</h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Folio</th>
+                            <th>Cliente</th>
+                            <th>Teléfono</th>
+                            <th>Lente / Falla</th>
+                            <th>Precio</th>
+                            <th>Fecha est.</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.ReparacionesList.Any())
+                        {
+                            @foreach (var r in Model.ReparacionesList)
+                            {
+                                var badge = r.Estado switch
+                                {
+                                    "Recibida" => "bg-secondary",
+                                    "En reparación" => "bg-primary",
+                                    "En taller" => "bg-primary",
+                                    "Lista" => "bg-success",
+                                    "Lista para entrega" => "bg-success",
+                                    "No reparable" => "bg-danger",
+                                    "Entregada" => "bg-dark",
+                                    _ => "bg-secondary"
+                                };
+                                var telWa = new string(((r.Telefono ?? r.IdClienteNavigation?.Telefono) ?? "").Where(char.IsDigit).ToArray());
+                                if (!telWa.StartsWith("52") && telWa.Length == 10) { telWa = "52" + telWa; }
+                                var msgWa = r.Estado == "No reparable"
+                                    ? $"Hola {r.IdClienteNavigation?.Nombre ?? "Cliente"}, te saludamos de la óptica. Tu reparación #{r.FolioReparacion} no pudo realizarse, puedes pasar a recoger tus lentes sin costo. ¡Te esperamos!"
+                                    : $"Hola {r.IdClienteNavigation?.Nombre ?? "Cliente"}, te saludamos de la óptica. Tu reparación #{r.FolioReparacion} ya está lista para recoger. Costo: ${(r.PrecioEstimado ?? 0):0.00}. ¡Te esperamos!";
+                                var urlWa = $"https://wa.me/{telWa}?text={Uri.EscapeDataString(msgWa)}";
+                                <tr>
+                                    <td class="fw-bold">#@r.FolioReparacion</td>
+                                    <td>@r.IdClienteNavigation?.Nombre</td>
+                                    <td>@r.Telefono</td>
+                                    <td>
+                                        <div>@r.Descripcion</div>
+                                        <small class="text-muted">@r.EstadoFalla</small>
+                                    </td>
+                                    <td>$@r.PrecioEstimado?.ToString("N2")</td>
+                                    <td>@r.FechaEstimada?.ToString("dd/MM/yyyy")</td>
+                                    <td><span class="badge @badge">@r.Estado</span></td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @if (r.Estado != "Entregada")
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-primary"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#modalEstadoRep"
+                                                        data-folio="@r.FolioReparacion"
+                                                        data-estado="@r.Estado">
+                                                    Actualizar
+                                                </button>
+                                            }
+                                            @if ((r.Estado == "Lista" || r.Estado == "No reparable") && !string.IsNullOrWhiteSpace(r.Telefono ?? r.IdClienteNavigation?.Telefono))
+                                            {
+                                                <a class="btn btn-outline-success btn-sm" target="_blank" href="@urlWa">💬 Avisar WhatsApp</a>
+                                            }
+                                            @if (r.Estado == "Lista")
+                                            {
+                                                <a class="btn btn-primary btn-sm" href="/Index?folioReparacion=@r.FolioReparacion">📦 Entregar y cobrar</a>
+                                            }
+                                            @if (r.Estado == "No reparable")
+                                            {
+                                                <form method="post" asp-page-handler="ActualizarEstado" class="d-inline">
+                                                    <input type="hidden" name="FolioActualizar" value="@r.FolioReparacion" />
+                                                    <input type="hidden" name="NuevoEstado" value="Entregada" />
+                                                    <button type="submit" class="btn btn-primary btn-sm">📦 Entregar sin cobro</button>
+                                                </form>
+                                            }
+                                        </div>
+                                        @if (r.HistorialReparacions != null && r.HistorialReparacions.Any())
+                                        {
+                                            <details class="small mt-1">
+                                                <summary class="text-muted">Historial (@r.HistorialReparacions.Count)</summary>
+                                                <ul class="list-unstyled mb-0 mt-1">
+                                                    @foreach (var h in r.HistorialReparacions.OrderByDescending(x => x.FechaCambio))
+                                                    {
+                                                        <li><strong>@h.Estado</strong> — @h.FechaCambio.ToString("dd/MM/yyyy HH:mm") por @h.IdEmpleadoNavigation?.Nombre@(!string.IsNullOrEmpty(h.Comentario) ? " — " + h.Comentario : "")</li>
+                                                    }
+                                                </ul>
+                                            </details>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-4">Sin reparaciones registradas.</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Estado Reparación -->
+<div class="modal fade" id="modalEstadoRep" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" asp-page-handler="ActualizarEstado">
+                <input type="hidden" asp-for="FolioActualizar" id="inpFolioRep" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Actualizar Reparación #<span id="lblFolioRep"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="mb-3">
+                        <label asp-for="NuevoEstado" class="form-label fw-semibold">Estado *</label>
+                        <select asp-for="NuevoEstado" id="selEstadoRep" class="form-select form-select-sm">
+                            <option value="Recibida">Recibida</option>
+                            <option value="En reparación">En reparación</option>
+                            <option value="Lista">Lista</option>
+                            <option value="No reparable">No reparable</option>
+                            <option value="Entregada">Entregada</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label asp-for="Comentario" class="form-label fw-semibold">Comentario</label>
+                        <input asp-for="Comentario" id="inpComentarioRep" maxlength="200" class="form-control form-control-sm" />
+                        <div class="form-text">Obligatorio si marcas "No reparable" (motivo). Si la reparación está "Lista" y eliges "Entregada", se te lleva a caja para cobrarla.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="submit" class="btn btn-primary">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // SCRUM-23 HU-17: llena el teléfono del cliente elegido.
+        function actualizarTelefono(select) {
+            var tel = select.options[select.selectedIndex]?.dataset.telefono || '';
+            document.getElementById('Telefono').value = tel;
+        }
+        // Criterio 2: sugiere el precio según el tipo; el vendedor lo puede ajustar.
+        function actualizarPrecio(select) {
+            var opt = select.options[select.selectedIndex];
+            var precio = parseFloat(opt?.dataset.precio || '0');
+            document.getElementById('PrecioEstimado').value = precio.toFixed(2);
+            var otro = document.getElementById('fallaOtro');
+            document.getElementById('divFallaOtro').style.display = select.value === 'Otro' ? '' : 'none';
+            otro.required = select.value === 'Otro';
+            sincronizarFalla();
+        }
+        // La falla guardada (EstadoFalla) es el tipo elegido, o el texto libre con "Otro".
+        function sincronizarFalla() {
+            var sel = document.getElementById('tipoReparacion');
+            var otro = document.getElementById('fallaOtro');
+            document.getElementById('EstadoFalla').value = sel.value === 'Otro' ? (otro.value || '') : sel.value;
+        }
+        const mRep = document.getElementById('modalEstadoRep');
+        if (mRep) {
+            mRep.addEventListener('show.bs.modal', function (e) {
+                const btn = e.relatedTarget;
+                document.getElementById('inpFolioRep').value = btn.getAttribute('data-folio');
+                document.getElementById('lblFolioRep').textContent = btn.getAttribute('data-folio');
+                document.getElementById('selEstadoRep').value = btn.getAttribute('data-estado');
+            });
+            // R4: "No reparable" exige motivo en el comentario.
+            const selRep = document.getElementById('selEstadoRep');
+            const inpComRep = document.getElementById('inpComentarioRep');
+            if (selRep && inpComRep) {
+                selRep.addEventListener('change', function () {
+                    inpComRep.required = selRep.value === 'No reparable';
+                });
+            }
+        }
+    </script>
+}

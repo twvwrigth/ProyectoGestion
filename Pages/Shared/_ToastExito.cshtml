@@ -1,0 +1,30 @@
+@* Toast de éxito global: todas las notificaciones de éxito del sistema se
+   muestran como el toast de Ventas/Cotización (arriba a la derecha, con
+   palomita, se quita solo). Las confirmaciones y los flujos que piden datos
+   extra siguen siendo modales. Los errores se quedan como alerta de página.
+   Cubre todas las claves de éxito que usa el sistema (cada página usa una
+   distinta); si ninguna tiene valor, no se muestra nada. *@
+@{
+    var mensajeExito = TempData["MensajeExito"] as string
+        ?? TempData["SuccessMessage"] as string
+        ?? TempData["Mensaje"] as string
+        ?? TempData["MensajePedido"] as string
+        ?? TempData["MensajeReparacion"] as string
+        ?? TempData["MensajeUsuarioCreado"] as string
+        ?? TempData["MensajeRecetaCreada"] as string;
+}
+@if (!string.IsNullOrWhiteSpace(mensajeExito))
+{
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(mensajeExito)),
+                showConfirmButton: false,
+                timer: 3000
+            });
+        });
+    </script>
+}

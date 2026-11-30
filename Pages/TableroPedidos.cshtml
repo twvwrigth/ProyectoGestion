@@ -2,35 +2,30 @@
 @model Proyecto.Pages.TableroPedidosModel
 @{
     ViewData["Title"] = "Tablero de Pedidos";
+    // Columnas del Kanban (las mismas de la original, más los estados nuevos
+    // de la v7 "En laboratorio" y "En control de calidad", para que ningún
+    // pedido quede fuera del tablero). Entregado y Cancelado no van en el
+    // tablero: son estados finales y se ven en la vista de tabla.
+    var estadosKanban = new System.Collections.Generic.List<string>
+    {
+        "Registrado", "En proceso", "En laboratorio", "En control de calidad",
+        "Con incidencia", "Terminado", "Recibido en óptica", "Listo para entrega"
+    };
+    var hayFiltro = !string.IsNullOrEmpty(Model.Buscar) || !string.IsNullOrEmpty(Model.FiltroEstado);
 }
 
 <div class="container-fluid py-4">
-    <!-- Alertas de operaciones de la HU-16 -->
-    @if (TempData["MensajePedido"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
-            ✅ @TempData["MensajePedido"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-    @if (TempData["MensajeIncidencia"] != null)
-    {
-        <div class="alert alert-warning alert-dismissible fade show shadow-sm mb-4" role="alert">
-            ⚠️ @TempData["MensajeIncidencia"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
             <div>
                 <h5 class="mb-1 fw-bold">Tablero de Pedidos</h5>
                 <p class="text-muted small mb-0">HU-15: Seguimiento de órdenes</p>
             </div>
-            
+
             <div class="d-flex gap-3 align-items-center flex-grow-1 justify-content-end" style="max-width: 60%;">
-                
+
                 <!-- Botones para alternar vista (Solo se muestran si no hay búsqueda activa) -->
-                @if (string.IsNullOrEmpty(Model.Buscar))
+                @if (!hayFiltro)
                 {
                     <div class="btn-group shadow-sm" role="group" aria-label="Alternar vista">
                         <button type="button" class="btn btn-outline-primary active" id="btnVistaKanban" title="Vista de Tablero">
@@ -47,13 +42,31 @@
                     </div>
                 }
 
-                <!-- Buscador -->
-                <form method="get" class="d-flex flex-grow-1">
-                    <div class="input-group">
+                @if (User.IsInRole("Encargado") || User.IsInRole("Vendedor"))
+                {
+                    <a asp-page="/cotizacion" class="btn btn-primary btn-sm rounded-pill px-3">+ Nueva Cotización / Pedido</a>
+                }
+
+                <!-- Buscador + filtro por estado (v7) -->
+                <form method="get" class="d-flex flex-grow-1 gap-2">
+                    <select asp-for="FiltroEstado" class="form-select" style="max-width: 185px;">
+                        <option value="">Todos los estados</option>
+                        <option value="Registrado">Registrado</option>
+                        <option value="En proceso">En proceso</option>
+                        <option value="En laboratorio">En laboratorio</option>
+                        <option value="En control de calidad">En control de calidad</option>
+                        <option value="Con incidencia">Con incidencia</option>
+                        <option value="Terminado">Terminado</option>
+                        <option value="Recibido en óptica">Recibido en óptica</option>
+                        <option value="Listo para entrega">Listo para entrega</option>
+                        <option value="Entregado">Entregado</option>
+                        <option value="Cancelado">Cancelado</option>
+                    </select>
+                    <div class="input-group flex-grow-1">
                         <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
                         <input type="search" asp-for="Buscar" class="form-control" placeholder="Buscar por Folio o Teléfono..." />
                         <button type="submit" class="btn btn-primary px-4">Buscar</button>
-                        @if (!string.IsNullOrEmpty(Model.Buscar))
+                        @if (hayFiltro)
                         {
                             <a asp-page="/TableroPedidos" class="btn btn-outline-secondary">Limpiar</a>
                         }
@@ -63,12 +76,12 @@
         </div>
     </div>
 
-    @if (!string.IsNullOrEmpty(Model.Buscar))
+    @if (hayFiltro)
     {
-        <!-- VISTA DE RESULTADOS DE BÚSQUEDA (Siempre en tabla) -->
+        <!-- VISTA DE RESULTADOS DE BÚSQUEDA / FILTRO (Siempre en tabla) -->
         <div class="card shadow-sm border-0">
             <div class="card-body p-0">
-                @RenderTablaPedidos(Model.PedidosList, Model)
+                @RenderTablaPedidos(Model.PedidosList)
             </div>
         </div>
     }
@@ -76,7 +89,7 @@
     {
         <!-- VISTA KANBAN -->
         <div id="contenedorKanban" class="d-flex gap-4 overflow-auto pb-3" style="min-height: 60vh;">
-            @foreach (var estado in Model.EstadosDefinidos)
+            @foreach (var estado in estadosKanban)
             {
                 var pedidosEnEstado = Model.PedidosList.Where(p => p.Estado == estado).ToList();
 
@@ -84,7 +97,7 @@
                     <h6 class="fw-bold text-uppercase text-secondary mb-3 pb-2 border-bottom">
                         @estado <span class="badge bg-secondary float-end">@pedidosEnEstado.Count</span>
                     </h6>
-                    
+
                     <div class="d-flex flex-column gap-3 flex-grow-1 overflow-auto">
                         @foreach (var p in pedidosEnEstado)
                         {
@@ -92,17 +105,21 @@
                                 <div class="card-body p-3">
                                     <div class="d-flex justify-content-between mb-2">
                                         <span class="fw-bold fs-6">#@p.FolioPedido</span>
-                                        @if (Model.EsAtrasado(p.FechaPromesa))
+                                        @if (EsAtrasado(p.FechaPromesa))
                                         {
                                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">Atrasado</span>
                                         }
-                                        else if (Model.VenceManana(p.FechaPromesa))
+                                        else if (VenceManana(p.FechaPromesa))
                                         {
                                             <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1">Mañana</span>
                                         }
                                     </div>
                                     <div class="fw-medium mb-1">@p.IdClienteNavigation?.Nombre</div>
                                     <div class="text-muted small mb-2"><i class="bi bi-building"></i> @p.IdLaboratorioNavigation?.Nombre</div>
+                                    @if (p.FechaEntregaReal.HasValue)
+                                    {
+                                        <div class="text-success small mb-2">Entregado: @p.FechaEntregaReal.Value.ToString("dd/MM/yyyy HH:mm")</div>
+                                    }
                                     <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
                                         <div class="small fw-bold text-success">Saldo: $@p.SaldoPendiente.ToString("0.00")</div>
                                         <button class="btn btn-sm btn-link text-decoration-none p-0" data-bs-toggle="modal" data-bs-target="#modalHistorial_@p.FolioPedido">Historial</button>
@@ -118,17 +135,29 @@
         <!-- VISTA TABLA (Oculta por defecto, se activa con JS) -->
         <div id="contenedorTabla" class="card shadow-sm border-0 d-none">
             <div class="card-body p-0">
-                 @RenderTablaPedidos(Model.PedidosList, Model)
+                 @RenderTablaPedidos(Model.PedidosList)
             </div>
         </div>
     }
 </div>
 
-<partial name="Modales/_ModalesTableroPedidos" model="Model" />
+<partial name="~/Pages/Modales/_ModalesTableroPedidos.cshtml" />
 
 <!-- Función local para no repetir el HTML de la tabla 2 veces -->
 @functions {
-    private Microsoft.AspNetCore.Html.IHtmlContent RenderTablaPedidos(List<Proyecto.Models.Pedido> pedidos, Proyecto.Pages.TableroPedidosModel model)
+    private bool EsAtrasado(DateOnly? fechaPromesa)
+    {
+        if (!fechaPromesa.HasValue) return false;
+        return fechaPromesa.Value < DateOnly.FromDateTime(DateTime.Today);
+    }
+
+    private bool VenceManana(DateOnly? fechaPromesa)
+    {
+        if (!fechaPromesa.HasValue) return false;
+        return fechaPromesa.Value == DateOnly.FromDateTime(DateTime.Today.AddDays(1));
+    }
+
+    private Microsoft.AspNetCore.Html.IHtmlContent RenderTablaPedidos(List<Proyecto.Models.Pedido> pedidos)
     {
         return Html.Raw($@"
             <div class='table-responsive table-card'>
@@ -136,11 +165,12 @@
                     <thead class='table-light'>
                         <tr>
                             <th class='ps-3'>Folio</th>
-                            <th>Cliente / Teléfono</th>
+                            <th>Paciente / Tel.</th>
                             <th>Laboratorio</th>
+                            <th>Promesa Entrega</th>
+                            <th class='text-end'>Anticipo</th>
+                            <th class='text-end'>Saldo</th>
                             <th>Estado</th>
-                            <th>Fecha Promesa</th>
-                            <th>Saldo</th>
                             <th class='text-end pe-3'>Acciones</th>
                         </tr>
                     </thead>
@@ -152,23 +182,20 @@
                                     <div class='fw-medium'>{p.IdClienteNavigation?.Nombre}</div>
                                     <div class='text-muted small'>{p.Telefono}</div>
                                 </td>
-                                <td>{p.IdLaboratorioNavigation?.Nombre}</td>
-                                <td><span class='badge bg-secondary'>{p.Estado}</span></td>
-                                <td>
-                                    {(model.EsAtrasado(p.FechaPromesa) 
-                                        ? $"<span class='badge bg-danger'>{p.FechaPromesa?.ToString("dd/MM/yyyy")} (Atrasado)</span>" 
-                                        : model.VenceManana(p.FechaPromesa)
-                                            ? $"<span class='badge bg-warning text-dark'>{p.FechaPromesa?.ToString("dd/MM/yyyy")} (Mañana)</span>"
-                                            : $"<span>{p.FechaPromesa?.ToString("dd/MM/yyyy")}</span>")}
+                                <td class='small'>{p.IdLaboratorioNavigation?.Nombre}</td>
+                                <td class='small'>
+                                    {(EsAtrasado(p.FechaPromesa) ? "<span class='badge bg-danger'>" + p.FechaPromesa?.ToString("dd/MM/yyyy") + " (Atrasado)</span>" : VenceManana(p.FechaPromesa) ? "<span class='badge bg-warning text-dark'>" + p.FechaPromesa?.ToString("dd/MM/yyyy") + " (Mañana)</span>" : "<span>" + (p.FechaPromesa?.ToString("dd/MM/yyyy") ?? "—") + "</span>")}
+                                    {(p.FechaEntregaReal.HasValue ? "<div class='text-success'>Entregado: " + p.FechaEntregaReal.Value.ToString("dd/MM/yyyy HH:mm") + "</div>" : "")}
                                 </td>
-                                <td class='fw-bold text-success'>${p.SaldoPendiente.ToString("0.00")}</td>
-                                <td class='text-end pe-3'>
-                                    <button class='btn btn-sm btn-outline-primary' data-bs-toggle='modal' data-bs-target='#modalHistorial_{p.FolioPedido}'>
-                                        Historial
-                                    </button>
+                                <td class='text-end small'>${(p.AnticipoTotal ?? 0).ToString("0.00")}</td>
+                                <td class='text-end fw-bold {(p.SaldoPendiente > 0 ? "text-danger" : "text-success")}'>${p.SaldoPendiente.ToString("0.00")}</td>
+                                <td><span class='badge {(p.Estado == "Entregado" ? "bg-success-subtle text-success" : p.Estado == "Cancelado" ? "bg-danger-subtle text-danger" : "bg-warning-subtle text-dark")}'>{p.Estado}</span></td>
+                                <td class='text-end pe-3 text-nowrap'>
+                                    <button type='button' class='btn btn-sm btn-outline-secondary me-1' data-bs-toggle='modal' data-bs-target='#modalHistorial_{p.FolioPedido}'>Historial</button>
+                                    {(p.Estado != "Entregado" && p.Estado != "Cancelado" ? "<button type='button' class='btn btn-sm btn-outline-primary me-1' data-bs-toggle='modal' data-bs-target='#modalEstadoPedido' data-folio='" + p.FolioPedido + "' data-estado='" + p.Estado + "'>Actualizar Estado</button>" + ((User.IsInRole("Encargado") || User.IsInRole("Vendedor")) ? "<button type='button' class='btn btn-sm btn-outline-danger' data-bs-toggle='modal' data-bs-target='#modalCancelarPedido' data-folio='" + p.FolioPedido + "' data-anticipo='" + (p.AnticipoTotal ?? 0m).ToString(System.Globalization.CultureInfo.InvariantCulture) + "'>Cancelar</button>" : "") : "")}
                                 </td>
                             </tr>
-                        ")) : "<tr><td colspan='7' class='text-center py-4 text-muted'>No se encontraron pedidos.</td></tr>")}
+                        ")) : "<tr><td colspan='8' class='text-center py-4 text-muted'>No se encontraron pedidos.</td></tr>")}
                     </tbody>
                 </table>
             </div>
@@ -212,5 +239,53 @@
                 btnTabla.addEventListener("click", () => aplicarVista("tabla"));
             }
         });
+
+        const mEstPed = document.getElementById('modalEstadoPedido');
+        if (mEstPed) {
+            mEstPed.addEventListener('show.bs.modal', function (e) {
+                const btn = e.relatedTarget;
+                document.getElementById('inpFolioEstadoPed').value = btn.getAttribute('data-folio');
+                document.getElementById('lblFolioEstadoPed').textContent = btn.getAttribute('data-folio');
+                document.getElementById('selNuevoEstadoPed').value = btn.getAttribute('data-estado');
+            });
+            // T3: la incidencia exige motivo en la nota de seguimiento.
+            const selEstPed = document.getElementById('selNuevoEstadoPed');
+            const inpComPed = document.getElementById('inpComentarioPed');
+            if (selEstPed && inpComPed) {
+                selEstPed.addEventListener('change', function () {
+                    inpComPed.required = selEstPed.value === 'Con incidencia';
+                });
+            }
+        }
+
+        // Cancelaciones de pedido ya aprobadas: folio -> { folio, motivo }.
+        const autorizacionesAprobadasPedido = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.AutorizacionesAprobadasPedido.ToDictionary(kv => kv.Key, kv => new { folio = kv.Value.IdAutorizacion, motivo = kv.Value.Motivo })));
+        const mCancPed = document.getElementById('modalCancelarPedido');
+        if (mCancPed) {
+            mCancPed.addEventListener('show.bs.modal', function (e) {
+                const btn = e.relatedTarget;
+                const folio = btn.getAttribute('data-folio');
+                const anticipo = parseFloat(btn.getAttribute('data-anticipo')) || 0;
+                document.getElementById('inpFolioCancPed').value = folio;
+                document.getElementById('lblFolioCancPed').textContent = folio;
+                document.getElementById('lblAnticipoCancPed').textContent = '$' + anticipo.toFixed(2);
+                const inpMonto = document.getElementById('inpMontoDevolverCancPed');
+                inpMonto.max = anticipo.toFixed(2);
+                inpMonto.value = anticipo.toFixed(2);
+                const ap = autorizacionesAprobadasPedido[folio];
+                const nota = document.getElementById('notaAutorizacionCancPed');
+                const txtMotivo = document.getElementById('txtMotivoCancPed');
+                if (ap) {
+                    nota.textContent = 'Ya tienes una autorización aprobada (folio ' + ap.folio + ') para esta cancelación. Motivo guardado: ' + ap.motivo + '. Solo confirma.';
+                    nota.classList.remove('d-none');
+                    txtMotivo.removeAttribute('required');
+                    txtMotivo.placeholder = 'Opcional: se usará el motivo de la solicitud aprobada.';
+                } else {
+                    nota.classList.add('d-none');
+                    txtMotivo.setAttribute('required', 'required');
+                    txtMotivo.placeholder = '';
+                }
+            });
+        }
     </script>
 }
