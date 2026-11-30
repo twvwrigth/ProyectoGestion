@@ -133,6 +133,47 @@
         </div>
     }
 
+    @* Búsqueda por nombre/teléfono + filtro por estado + mostrar entregadas. *@
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" class="d-flex flex-wrap gap-2 align-items-end">
+                <input type="hidden" name="verEntregadas" value="@(Model.VerEntregadas ? "true" : "false")" />
+                <div class="flex-grow-1">
+                    <label class="form-label fw-bold" for="buscar">Buscar reparación</label>
+                    <input type="search" class="form-control" id="buscar" name="buscar" value="@Model.Buscar"
+                           placeholder="Nombre del cliente o teléfono…" />
+                </div>
+                <div>
+                    <label class="form-label fw-bold" for="estado">Estado</label>
+                    <select class="form-select" id="estado" name="estado">
+                        @foreach (var e in new[] { "Todos", "Recibida", "En reparación", "En taller", "Lista", "Lista para entrega", "No reparable", "Entregada" })
+                        {
+                            <option value="@e" selected="@(Model.EstadoFiltro == e ? "selected" : null)">@e</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">🔍 Buscar</button>
+                <a class="btn btn-outline-secondary" asp-page="/Reparaciones">Limpiar</a>
+            </form>
+            <div class="mt-3">
+                @if (Model.VerEntregadas)
+                {
+                    <a class="btn btn-outline-secondary btn-sm" asp-page="/Reparaciones"
+                       asp-route-buscar="@Model.Buscar" asp-route-estado="@Model.EstadoFiltro" asp-route-verEntregadas="false">
+                        🙈 Ocultar entregadas
+                    </a>
+                }
+                else
+                {
+                    <a class="btn btn-outline-primary btn-sm" asp-page="/Reparaciones"
+                       asp-route-buscar="@Model.Buscar" asp-route-estado="@Model.EstadoFiltro" asp-route-verEntregadas="true">
+                        📦 Mostrar entregadas (@Model.EntregadasOcultas ocultas)
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
+
     @* Criterio 3: seguimiento por estado, con fecha y usuario en el historial. *@
     <div class="card shadow-sm">
         <div class="card-header bg-dark text-white">
